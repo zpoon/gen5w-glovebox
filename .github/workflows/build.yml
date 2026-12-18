@@ -1,0 +1,72 @@
+name: Build the starter USB
+
+# Daily, by hand, and on changes here: picks each project's newest full release (or newest
+# beta while it has none). A new release of this repo is made only when that set changed, or
+# when run by hand with "force". Download link that always works:
+# https://github.com/zpoon/gen5w-starter/releases/latest/download/gen5w-starter-usb.zip
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Publish a new stick even if nothing changed"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: starter-usb
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Which releases
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -I build.py --check-only --out out
+
+      - name: Changed since the last stick?
+        id: changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          prev=$(gh release download -R "$GITHUB_REPOSITORY" -p versions.txt -O - 2>/dev/null || true)
+          if [ "$FORCE" = true ] || [ "$prev" != "$(cat out/versions.txt)" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "New stick: the packages changed (or forced)."
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "Same packages as the last stick: nothing to publish."
+          fi
+
+      - name: Build the stick
+        if: steps.changed.outputs.publish == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 -I build.py --out out
+          ( cd out && sha256sum gen5w-starter-usb.zip versions.txt > SHA256SUMS )
+
+      - name: Publish
+        if: steps.changed.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="usb-$(date -u +%Y-%m-%d)"
+          n=2
+          while gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; do
+            tag="usb-$(date -u +%Y-%m-%d)-$n"; n=$((n + 1))
+          done
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Gen5W starter USB ($(date -u +%Y-%m-%d))" --notes-file out/notes.md \
+            out/gen5w-starter-usb.zip out/versions.txt out/SHA256SUMS

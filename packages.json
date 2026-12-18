@@ -1,0 +1,29 @@
+{
+  "_comment": "The packages on the stick, in this order. asset: a regex for the release file with the NEMESIS package (a package zip, or a USB bundle with type=install, which is unwrapped; not an HMG-API mod build). Betas are used only while a project has no full release.",
+  "packages": [
+    {
+      "repo": "zpoon/gen5w-Evergreen",
+      "asset": "^Evergreen_Wireless_CarPlay_AA-v[0-9.]+(-beta\\.[0-9]+)?\\.zip$",
+      "file": "evergreen.zip",
+      "id": "wireless.carplay.aa",
+      "name": "Evergreen",
+      "short-desc": "Wireless CarPlay and Android Auto, turn-by-turn on the cluster and HUD"
+    },
+    {
+      "repo": "zpoon/gen5w-kilowatch",
+      "asset": "^kilowatch\\.zip$",
+      "file": "kilowatch.zip",
+      "id": "kilowatch",
+      "name": "Kilowatch",
+      "short-desc": "EV charging dashboard (Ioniq 5, Ioniq 6, EV6)"
+    },
+    {
+      "repo": "zpoon/gen5w-BatteryWatchdog",
+      "asset": "^battery\\.watchdog\\.zip$",
+      "file": "battery-watchdog.zip",
+      "id": "battery.watchdog",
+      "name": "Battery Watchdog",
+      "short-desc": "Watches the 12V battery and warns before it runs low"
+    }
+  ]
+}
