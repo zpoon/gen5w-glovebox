@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the Gen5W starter USB: the web page where people pick packages, and the
+"""Builds the Gen5W Glovebox: the web page where people pick packages, and the
 ready-made drive with all of them.
 
 For each project in packages.json it takes the newest full release, or the newest beta while
@@ -8,7 +8,7 @@ checks it against the release's SHA256SUMS when there is one and checks the zip'
 NEMESIS.data id, then writes:
 
   out/site/                   the page (site/ here, plus data.json, packages/, icons/), for GitHub Pages
-  out/gen5w-starter-usb.zip   the drive with every package (extract to the root of a USB drive)
+  out/gen5w-glovebox-usb.zip   the drive with every package (extract to the root of a USB drive)
   out/versions.txt            one line per package: name, version, source release
   out/notes.md                the release notes
 
@@ -30,11 +30,11 @@ import zipfile
 
 API = "https://api.github.com"
 HERE = os.path.dirname(os.path.abspath(__file__))
-STICK = "gen5w-starter-usb.zip"
+STICK = "gen5w-glovebox-usb.zip"
 
 
 def get(url, accept="application/vnd.github+json"):
-    req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "gen5w-starter",
+    req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "gen5w-glovebox",
                                                "X-GitHub-Api-Version": "2022-11-28"})
     tok = os.environ.get("GITHUB_TOKEN")
     if tok:
@@ -116,7 +116,7 @@ def stick_files(pkgs, stick_id, date):
         out["STICK"] = f"stick {stick_id}\n" + "".join(
             "|".join(["package", p["file"], p["id"], p["name"], p["version"], p["build"]]) + "\n" for p in pkgs)
     last = pkgs[-1]
-    r = [f"Gen5W starter USB ({date})", "",
+    r = [f"Gen5W Glovebox ({date})", "",
          "1. Extract this zip to the top level of a USB drive (FAT32 or exFAT), so NEMESIS.data",
          "   and the packages folder are at the drive's root.",
          "2. Park, with the car on and the head unit fully started, then plug the drive in.",
@@ -220,7 +220,7 @@ def main():
             zi.external_attr = 0o644 << 16
             z.writestr(zi, data)
 
-    page = os.environ.get("PAGE_URL", "https://zpoon.github.io/gen5w-starter/")
+    page = os.environ.get("PAGE_URL", "https://zpoon.github.io/gen5w-glovebox/")
     notes = [f"**Want only one or two of these?** Pick them at {page}", "",
              "This zip has all three. Extract it to the top level of a FAT32 or exFAT USB drive, plug it in while "
              "parked with the head unit started, and answer Yes: everything is installed, and the head unit "

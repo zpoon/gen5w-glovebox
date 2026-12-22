@@ -1,4 +1,4 @@
-name: Build the starter USB
+name: Build the Glovebox
 
 # Daily, by hand, and on changes here: takes each project's newest full release (or newest
 # beta while it has none) and builds the page (GitHub Pages) and the drive with all of them.
@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: starter-usb-${{ github.ref }}
+  group: glovebox-usb-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 -I build.py --out out
-          ( cd out && sha256sum gen5w-starter-usb.zip versions.txt > SHA256SUMS )
+          ( cd out && sha256sum gen5w-glovebox-usb.zip versions.txt > SHA256SUMS )
 
       - name: Test
         run: |
@@ -71,8 +71,8 @@ jobs:
           day=$(date -u +%Y-%m-%d); tag="usb-$day"; n=2
           while gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; do tag="usb-$day-$n"; n=$((n + 1)); done
           gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Gen5W starter USB ($day)" --notes-file out/notes.md \
-            out/gen5w-starter-usb.zip out/versions.txt out/SHA256SUMS
+            --title "Gen5W Glovebox ($day)" --notes-file out/notes.md \
+            out/gen5w-glovebox-usb.zip out/versions.txt out/SHA256SUMS
 
       - name: Page files
         if: steps.changed.outputs.page == 'true'

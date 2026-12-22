@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Gen5W starter USB: installs every package on this drive after one Yes.
+# Gen5W Glovebox: installs every package on this drive after one Yes.
 #
 # NEMESIS runs this as root with the drive as the working folder (type=execute). STICK lists
 # the packages in install order; one that restarts the head unit (Evergreen) is last. Each is
@@ -11,13 +11,13 @@ export PATH=${GS_PATH:-/data/nemesis/bin:/sbin:/vendor/bin:/system/sbin:/system/
 export LD_LIBRARY_PATH=${GS_LIB:-/vendor/lib:/system/lib}
 N=${GS_NEMESIS:-/system/xbin/nemesis}
 DATA=${GS_DATA:-/data/nemesis}
-SEEN=$DATA/state/gen5w-starter.seen     # the last drive that ran here
-LOG=./starter-install.log
+SEEN=$DATA/state/gen5w-glovebox.seen     # the last drive that ran here
+LOG=./glovebox-install.log
 
 log() {
     echo "$1"
     echo "$1" >> "$LOG" 2>/dev/null
-    echo "$1" >> "$DATA/gen5w-starter.log" 2>/dev/null
+    echo "$1" >> "$DATA/gen5w-glovebox.log" 2>/dev/null
     true
 }
 
@@ -47,15 +47,15 @@ newer() {
 info() {
     local _l
     HAVE=; COMPAT=; INST=0
-    "$N" pkg-info "$1" > "$DATA/gen5w-starter.info" 2>/dev/null
+    "$N" pkg-info "$1" > "$DATA/gen5w-glovebox.info" 2>/dev/null
     while read -r _l; do
         case "$_l" in
             installed=1) INST=1 ;;
             installed-version=*) HAVE=${_l#installed-version=} ;;
             compat=*) COMPAT=${_l#compat=} ;;
         esac
-    done < "$DATA/gen5w-starter.info"
-    rm -f "$DATA/gen5w-starter.info"
+    done < "$DATA/gen5w-glovebox.info"
+    rm -f "$DATA/gen5w-glovebox.info"
 }
 
 # current <id> <version> <build>: nothing to do for this package
@@ -80,7 +80,7 @@ current() {
 }
 
 mkdir -p "$DATA/state" 2>/dev/null
-log "== Gen5W starter USB ($(date 2>/dev/null))"
+log "== Gen5W Glovebox ($(date 2>/dev/null))"
 [ -x "$N" ] || { log "FAIL: $N is missing"; exit 1; }
 [ -f STICK ] || { log "FAIL: STICK is missing: extract the zip again, to the top of the drive"; exit 1; }
 
@@ -142,7 +142,7 @@ done 3< STICK
 sync
 if [ $bad = 1 ]; then
     log "Not installed:$missed. Details are above and in NEMESIS Manager > Logs."
-    "$N" ui error "Not installed:$missed. See starter-install.log on the drive." >/dev/null 2>&1
+    "$N" ui error "Not installed:$missed. See glovebox-install.log on the drive." >/dev/null 2>&1
     exit 1
 fi
 if [ $did = 1 ]; then log "Done."; else log "Nothing to install: all up to date."; toast "Everything on this drive is already installed."; fi

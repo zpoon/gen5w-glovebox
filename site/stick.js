@@ -16,7 +16,7 @@
       }).join('');
     }
     var last = pkgs[pkgs.length - 1];
-    var r = ['Gen5W starter USB (' + date + ')', '',
+    var r = ['Gen5W Glovebox (' + date + ')', '',
       "1. Extract this zip to the top level of a USB drive (FAT32 or exFAT), so NEMESIS.data",
       "   and the packages folder are at the drive's root.",
       '2. Park, with the car on and the head unit fully started, then plug the drive in.',

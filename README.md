@@ -1,8 +1,8 @@
-# Gen5W starter USB
+# Gen5W Glovebox
 
-One USB drive for Hyundai, Kia and Genesis **Gen5W** head units, with the packages you choose. Plug it in, answer Yes once, and they all install.
+One USB drive for your Hyundai, Kia or Genesis **Gen5W** head unit, with the packages you choose. Plug it in, answer Yes once, and they all install.
 
-## **[Make your USB drive](https://zpoon.github.io/gen5w-starter/)**
+## **[Make your USB drive](https://zpoon.github.io/gen5w-glovebox/)**
 
 | Package | What it does |
 |---|---|
@@ -19,7 +19,7 @@ One USB drive for Hyundai, Kia and Genesis **Gen5W** head units, with the packag
 
 You need [NEMESIS](https://github.com/xwtk/hmg_nemesis) on the head unit first.
 
-A package that isn't made for your car is skipped, and so is one you already have in this version or a newer one. If something doesn't install, the drive has the reason in `starter-install.log`.
+A package that isn't made for your car is skipped, and so is one you already have in this version or a newer one. If something doesn't install, the drive has the reason in `glovebox-install.log`.
 
 The page always has each project's newest full release. It checks daily.
 

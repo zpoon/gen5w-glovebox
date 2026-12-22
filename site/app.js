@@ -104,7 +104,7 @@
       var id = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(8)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
       var url = URL.createObjectURL(new Blob(window.Stick.build(c, blobs, got[0], id, data.date), { type: 'application/zip' }));
       var a = el('a');
-      a.href = url; a.download = 'gen5w-usb-' + c.map(function (p) { return p.key; }).join('-') + '.zip';
+      a.href = url; a.download = 'gen5w-glovebox-' + c.map(function (p) { return p.key; }).join('-') + '.zip';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
       busy = false; update(); say('Downloaded. Now extract it to your USB drive.');
