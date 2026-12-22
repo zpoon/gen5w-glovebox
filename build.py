@@ -162,6 +162,7 @@ def main():
     ap.add_argument("--check-only", action="store_true", help="pick the releases and write versions.txt, download nothing")
     ap.add_argument("--sources", action="store_true", help="also keep the source code of other people's packages (needs git)")
     a = ap.parse_args()
+    a.out = os.path.abspath(a.out)
     with open(os.path.join(HERE, "packages.json"), encoding="utf-8") as f:
         cfg = json.load(f)["packages"]
     if any(p["restarts"] for p in cfg[:-1]):
