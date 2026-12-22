@@ -17,7 +17,7 @@ One USB drive for your Hyundai, Kia or Genesis **Gen5W** head unit, with the pac
 | [Bluetooth PAN](https://github.com/isaacwisdom/bluetooth-pan-nemesis) | Internet for the head unit through your phone's Bluetooth tethering | Isaac Wisdom | GPL-3.0-or-later |
 | [EQ Engine](https://github.com/alexkozler/Gen5W-EQ-Engine) | Equalizer and better sound for CarPlay, Android Auto and Bluetooth | Alex Kozler | AGPL-3.0-or-later |
 
-EQ Engine runs inside the car's audio system: make [its rescue drive](https://github.com/alexkozler/Gen5W-EQ-Engine#readme) first. Neither has been tested together with Evergreen.
+EQ Engine runs inside the car's audio system: make [its rescue drive](https://github.com/alexkozler/Gen5W-EQ-Engine#readme) first. It works together with Evergreen (used together on an Ioniq 5 for two weeks). Bluetooth PAN hasn't been tested with Evergreen yet.
 
 ## How to use it
 
