@@ -16,6 +16,10 @@ legend { padding: 0; margin-bottom: 12px; font-weight: 600; }
 .pkg:has(input:checked) { border-color: var(--on); background: var(--on-bg); }
 .pkg:has(input:focus-visible) { outline: 3px solid var(--on); outline-offset: 3px; }
 .pkg img { width: 52px; height: 52px; border-radius: 12px; }
+#community { margin-top: 30px; }
+#community .note { margin: -8px 0 12px; font-size: 16px; }
+.pkg .letter { width: 52px; height: 52px; border-radius: 12px; background: var(--line); display: grid; place-items: center; font-size: 24px; font-weight: 650; }
+.pkg .warn { color: var(--bad); font-size: 15px; }
 .pkg strong { font-size: 19px; }
 .pkg small { color: var(--dim); font-size: 15px; margin-left: 8px; white-space: nowrap; }
 .pkg p { margin: 2px 0 0; }
@@ -35,6 +39,6 @@ footer { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 48px; paddin
   main { padding-top: 32px; }
   h1 { font-size: 29px; }
   .pkg { grid-template-columns: 44px 1fr 26px; gap: 4px 12px; padding: 14px; }
-  .pkg img { width: 44px; height: 44px; }
+  .pkg img, .pkg .letter { width: 44px; height: 44px; }
   button { width: 100%; }
 }

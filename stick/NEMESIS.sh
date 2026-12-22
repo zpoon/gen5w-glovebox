@@ -5,7 +5,10 @@
 # the packages in install order; one that restarts the head unit (Evergreen) is last. Each is
 # installed by NEMESIS itself, with the same checks as from its Package Store: nothing here
 # accepts a compatibility risk or forces an install. A package that doesn't fit the car, or is
-# already there in this version or a newer one, is skipped. Only the shell's own commands are
+# already there in this version or a newer one, is skipped. NEMESIS 1.17 and later get the whole
+# list through NEMESIS's own install queue: a restart that a package asks for then waits until
+# all of them are done (installed one by one, it would cut off the rest). Before 1.17 there is no
+# queue and they are installed one after the other. Only the shell's own commands are
 # used: the head unit has no sed, awk, head or cut.
 export PATH=${GS_PATH:-/data/nemesis/bin:/sbin:/vendor/bin:/system/sbin:/system/bin:/system/xbin}
 export LD_LIBRARY_PATH=${GS_LIB:-/vendor/lib:/system/lib}
@@ -79,6 +82,39 @@ current() {
     return 0
 }
 
+# say_why <name> <exit code of nemesis install>
+say_why() {
+    local _y
+    case $2 in
+        20) _y="not marked as compatible with this car" ;;
+        22) _y="it needs another package first" ;;
+        23) _y="another installed package conflicts with it: uninstall that one first" ;;
+        24) _y="it needs a newer NEMESIS" ;;
+        *) _y="the install stopped (code $2)" ;;
+    esac
+    log "$1: NOT installed: $_y"
+    toast "$1 was not installed: $_y."
+    bad=1; missed="$missed $1"
+}
+
+# queue_state: reads NEMESIS's queue into the q_<job number> variables; BUSY=1 while a job of
+# ours waits or runs, or a restart is about to happen
+queue_state() {
+    local _s _st _a _i _rc _x
+    BUSY=0
+    for _s in $JOBS; do eval "q_$_s=done"; done
+    "$N" queue list > "$DATA/gen5w-glovebox.queue" 2>/dev/null
+    while read -r _s _st _a _i _rc _x; do
+        [ "$_s $_st" = "reboot requested" ] && { BUSY=1; continue; }
+        case " $JOBS " in *" $_s "*) ;; *) continue ;; esac
+        case "$_st" in
+            queued|running) BUSY=1 ;;
+            *) eval "q_$_s=${_rc#rc=}" ;;
+        esac
+    done < "$DATA/gen5w-glovebox.queue"
+    rm -f "$DATA/gen5w-glovebox.queue"
+}
+
 mkdir -p "$DATA/state" 2>/dev/null
 log "== Gen5W Glovebox ($(date 2>/dev/null))"
 [ -x "$N" ] || { log "FAIL: $N is missing"; exit 1; }
@@ -93,9 +129,12 @@ total=0
 while IFS='|' read -r kind _r; do [ "$kind" = package ] && total=$((total + 1)); done < STICK
 [ $total -gt 0 ] || { log "FAIL: no packages listed in STICK"; exit 1; }
 
-n=0; bad=0; missed=; did=0
+QUEUE=0; JOBS=; TOP=$PWD
+"$N" queue list >/dev/null 2>&1 && QUEUE=1
+
+n=0; bad=0; missed=; did=0; later=0
 # file descriptor 3: the installs may read standard input
-while IFS='|' read -r kind file id name version build <&3; do
+while IFS='|' read -r kind file id name version restart build <&3; do
     [ "$kind" = package ] || continue
     n=$((n + 1))
     if [ ! -f "packages/$file" ]; then
@@ -113,31 +152,63 @@ while IFS='|' read -r kind file id name version build <&3; do
         log "$name: $HAVE is already installed, skipped"
         continue
     fi
-    log "$name $version: installing ($n of $total)"
-    toast "Installing $name ($n of $total)..."
     # written first: a package that restarts the head unit doesn't come back here
     echo "$STICK_ID" > "$SEEN" 2>/dev/null
     sync
+    if [ $QUEUE = 1 ]; then
+        # from / and without the drive's files open: the queue runs on by itself, and Android
+        # would stop it when the drive comes out
+        ( cd / && exec "$N" queue add "$TOP/packages/$file" ) > "$DATA/gen5w-glovebox.add" 2>&1 < /dev/null 3<&-
+        rc=$?; _w=; _s=
+        read -r _w _s _x < "$DATA/gen5w-glovebox.add"
+        [ $rc = 0 ] || log "$(cat "$DATA/gen5w-glovebox.add")"
+        rm -f "$DATA/gen5w-glovebox.add"
+        case "$rc$_w$_s" in
+            0queued*[!0-9]*) rc=1 ;;
+            0queued?*) ;;
+            *) [ $rc = 0 ] && rc=1 ;;
+        esac
+        if [ $rc = 0 ]; then
+            log "$name $version: queued"
+            JOBS="$JOBS $_s"; eval "name_$_s=\$name"
+        elif [ $rc = 6 ]; then
+            log "$name: NOT installed: not enough free space"
+            toast "$name was not installed: not enough free space."
+            bad=1; missed="$missed $name"
+        else
+            say_why "$name" $rc
+        fi
+        continue
+    fi
+    log "$name $version: installing ($n of $total)"
+    toast "Installing $name ($n of $total)..."
     _u=; [ $INST = 1 ] && _u=--update
     # shellcheck disable=SC2086 # empty means no argument
     "$N" install $_u "packages/$file" >> "$LOG" 2>&1 < /dev/null
     rc=$?
     if [ $rc = 0 ]; then
         did=1
+        [ "$restart" = needs ] && later=1
         log "$name: installed"
     else
-        case $rc in
-            20) why="not marked as compatible with this car" ;;
-            22) why="it needs another package first" ;;
-            23) why="another installed package conflicts with it: uninstall that one first" ;;
-            24) why="it needs a newer NEMESIS" ;;
-            *) why="the install stopped (code $rc)" ;;
-        esac
-        log "$name: NOT installed: $why"
-        toast "$name was not installed: $why."
-        bad=1; missed="$missed $name"
+        say_why "$name" $rc
     fi
 done 3< STICK
+
+if [ -n "$JOBS" ]; then
+    # Package Manager shows how it goes, as after NEMESIS's own USB install
+    am start -n com.nemesis.manager/.PackageManagerActivity -f 0x10000000 >/dev/null 2>&1
+    # stay until all are done, and through NEMESIS's restart countdown (this script ends with a
+    # message of its own, which would cover it); at most an hour
+    _t=0
+    while queue_state; [ $BUSY = 1 ] && [ $_t -lt ${GS_WAIT:-1200} ]; do sleep ${GS_SLEEP:-3}; _t=$((_t + 1)); done
+    for _s in $JOBS; do
+        eval "_rc=\$q_$_s; name=\$name_$_s"
+        if [ "$_rc" = done ]; then did=1; log "$name: installed"; else say_why "$name" "$_rc"; fi
+    done
+    [ $BUSY = 1 ] && log "NEMESIS was still busy when this script stopped waiting: see Package Manager."
+fi
+[ $later = 1 ] && { log "Restart the head unit to finish."; toast "Restart the head unit to finish (parked)."; }
 
 sync
 if [ $bad = 1 ]; then
