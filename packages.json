@@ -63,7 +63,7 @@
       "id": "eqengine",
       "name": "EQ Engine",
       "what": "An equalizer and better sound for CarPlay, Android Auto and Bluetooth.",
-      "cars": "Not tested together with Evergreen. Tested on a few cars",
+      "cars": "Works together with Evergreen. Tested on a few cars",
       "carsLink": "https://github.com/alexkozler/Gen5W-EQ-Engine#verified-vehicles",
       "warn": "It runs inside the car's audio system, so make its rescue drive first, on a second USB drive.",
       "warnLink": "https://github.com/alexkozler/Gen5W-EQ-Engine/releases/download/v0.8.8/eqengine-rescue-stick-0.8.8.zip",
