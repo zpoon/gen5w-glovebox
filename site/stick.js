@@ -1,0 +1,87 @@
+// The drive's files for a choice of packages, and a zip of them. The text files must stay the
+// same as build.py's stick_files() (tests/test.py compares them). No libraries.
+(function (root) {
+  'use strict';
+
+  function stickFiles(pkgs, stickId, date) {
+    var paths = pkgs.map(function (p) { return 'packages/' + p.file; });
+    var out = {};
+    if (pkgs.length === 1) {   // NEMESIS's own install, with its own prompts and progress
+      out['NEMESIS.data'] = '[nemesis]\nversion=1.0\ntype=install\npath=' + paths[0] + '\n';
+    } else {
+      // the comment names the packages: Evergreen looks for its file name here before it reads option files
+      out['NEMESIS.data'] = '[nemesis]\nversion=1.0\ntype=execute\npath=NEMESIS.sh\n# installs: ' + paths.join(', ') + '\n';
+      out.STICK = 'stick ' + stickId + '\n' + pkgs.map(function (p) {
+        return ['package', p.file, p.id, p.name, p.version, p.build].join('|') + '\n';
+      }).join('');
+    }
+    var last = pkgs[pkgs.length - 1];
+    var r = ['Gen5W starter USB (' + date + ')', '',
+      "1. Extract this zip to the top level of a USB drive (FAT32 or exFAT), so NEMESIS.data",
+      "   and the packages folder are at the drive's root.",
+      '2. Park, with the car on and the head unit fully started, then plug the drive in.',
+      '3. Answer Yes. ' + (pkgs.length === 1 ? 'NEMESIS installs ' + last.name + '.'
+        : 'Everything on the drive is installed, one after the other.')];
+    if (last.restarts) r.push('4. The head unit restarts when ' + last.name + ' is done. Take the drive out while it restarts.');
+    r.push('', "Leave the drive in until it's done. You need NEMESIS on the head unit already.", '', 'On the drive:');
+    pkgs.forEach(function (p) {
+      r.push('  ' + p.name + ' ' + p.tag + ': https://github.com/' + p.repo + '/releases/tag/' + p.tag);
+    });
+    out['README.txt'] = r.join('\n') + '\n';
+    return out;
+  }
+
+  var table = null;
+  function crc32(b) {
+    if (!table) {
+      table = new Uint32Array(256);
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+        table[n] = c >>> 0;
+      }
+    }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < b.length; i++) crc = table[(crc ^ b[i]) & 255] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  // files: [[name, Uint8Array]]; stored, not compressed (the packages are zips already)
+  function zip(files, when) {
+    var enc = new TextEncoder(), parts = [], central = [], at = 0;
+    var d = when || new Date();
+    var time = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1;
+    var day = Math.max(0, d.getFullYear() - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate();
+    function head(size) { var v = new DataView(new ArrayBuffer(size)); return v; }
+    files.forEach(function (f) {
+      var name = enc.encode(f[0]), data = f[1], crc = crc32(data);
+      var l = head(30), c = head(46);
+      l.setUint32(0, 0x04034b50, true); l.setUint16(4, 20, true);
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true);
+      [[l, 10], [c, 12]].forEach(function (x) {
+        var v = x[0], o = x[1];
+        v.setUint16(o, time, true); v.setUint16(o + 2, day, true); v.setUint32(o + 4, crc, true);
+        v.setUint32(o + 8, data.length, true); v.setUint32(o + 12, data.length, true); v.setUint16(o + 16, name.length, true);
+      });
+      c.setUint32(42, at, true);
+      parts.push(new Uint8Array(l.buffer), name, data);
+      central.push(new Uint8Array(c.buffer), name);
+      at += 30 + name.length + data.length;
+    });
+    var size = central.reduce(function (n, b) { return n + b.length; }, 0), e = head(22);
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+    e.setUint32(12, size, true); e.setUint32(16, at, true);
+    return parts.concat(central, [new Uint8Array(e.buffer)]);
+  }
+
+  // pkgs in install order, blobs: file name -> Uint8Array, script: NEMESIS.sh's bytes
+  function build(pkgs, blobs, script, stickId, date, when) {
+    var enc = new TextEncoder(), text = stickFiles(pkgs, stickId, date);
+    var files = Object.keys(text).map(function (n) { return [n, enc.encode(text[n])]; });
+    if (pkgs.length > 1) files.push(['NEMESIS.sh', script]);
+    pkgs.forEach(function (p) { files.push(['packages/' + p.file, blobs[p.file]]); });
+    return zip(files, when);
+  }
+
+  root.Stick = { stickFiles: stickFiles, zip: zip, build: build };
+})(typeof module === 'object' && module.exports ? module.exports : window);

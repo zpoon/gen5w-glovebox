@@ -1,72 +1,95 @@
 name: Build the starter USB
 
-# Daily, by hand, and on changes here: picks each project's newest full release (or newest
-# beta while it has none). A new release of this repo is made only when that set changed, or
-# when run by hand with "force". Download link that always works:
-# https://github.com/zpoon/gen5w-starter/releases/latest/download/gen5w-starter-usb.zip
+# Daily, by hand, and on changes here: takes each project's newest full release (or newest
+# beta while it has none) and builds the page (GitHub Pages) and the drive with all of them.
+# Published only when that set changed, on a push to main, or by hand with "force".
+# Needs Settings > Pages > Source: GitHub Actions.
 on:
   schedule:
     - cron: "17 9 * * *"
   workflow_dispatch:
     inputs:
       force:
-        description: "Publish a new stick even if nothing changed"
+        description: "Publish again even if nothing changed"
         type: boolean
         default: false
   push:
     branches: [main]
+  pull_request:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: starter-usb
+  group: starter-usb-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # the release with the ready-made drive
+    outputs:
+      page: ${{ steps.changed.outputs.page }}
     steps:
       - uses: actions/checkout@v5
 
-      - name: Which releases
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 -I build.py --check-only --out out
-
-      - name: Changed since the last stick?
-        id: changed
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          FORCE: ${{ inputs.force }}
-        run: |
-          prev=$(gh release download -R "$GITHUB_REPOSITORY" -p versions.txt -O - 2>/dev/null || true)
-          if [ "$FORCE" = true ] || [ "$prev" != "$(cat out/versions.txt)" ]; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-            echo "New stick: the packages changed (or forced)."
-          else
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "Same packages as the last stick: nothing to publish."
-          fi
-
-      - name: Build the stick
-        if: steps.changed.outputs.publish == 'true'
+      - name: Build
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 -I build.py --out out
           ( cd out && sha256sum gen5w-starter-usb.zip versions.txt > SHA256SUMS )
 
-      - name: Publish
-        if: steps.changed.outputs.publish == 'true'
+      - name: Test
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq mksh || echo "::warning::no mksh: tested with sh only"
+          python3 tests/test.py out
+
+      - name: Changed since the last release?
+        id: changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          prev=$(gh release download -R "$GITHUB_REPOSITORY" -p versions.txt -O - 2>/dev/null || true)
+          release=false; page=false
+          if [ "$EVENT" != pull_request ]; then
+            if [ "$FORCE" = true ] || [ "$prev" != "$(cat out/versions.txt)" ]; then release=true; page=true; fi
+            [ "$EVENT" = push ] && page=true
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "page=$page" >> "$GITHUB_OUTPUT"
+          echo "::notice::release: $release, page: $page"
+
+      - name: Release
+        if: steps.changed.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="usb-$(date -u +%Y-%m-%d)"
-          n=2
-          while gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; do
-            tag="usb-$(date -u +%Y-%m-%d)-$n"; n=$((n + 1))
-          done
+          day=$(date -u +%Y-%m-%d); tag="usb-$day"; n=2
+          while gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; do tag="usb-$day-$n"; n=$((n + 1)); done
           gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Gen5W starter USB ($(date -u +%Y-%m-%d))" --notes-file out/notes.md \
+            --title "Gen5W starter USB ($day)" --notes-file out/notes.md \
             out/gen5w-starter-usb.zip out/versions.txt out/SHA256SUMS
+
+      - name: Page files
+        if: steps.changed.outputs.page == 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: out/site
+
+  page:
+    needs: build
+    if: needs.build.outputs.page == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

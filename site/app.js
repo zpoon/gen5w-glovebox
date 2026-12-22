@@ -1,0 +1,123 @@
+'use strict';
+// Picks packages, fetches them from this site (GitHub's own downloads can't be read by a page),
+// checks them against data.json and puts the drive's zip together here (stick.js).
+// ?p=evergreen,kilowatch preselects: each project can link here with its own ticked.
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var data = null, busy = false, cache = {};
+
+  function el(tag, text, cls) {
+    var e = document.createElement(tag);
+    if (text) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  }
+
+  function mb(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1000)) + ' KB'; }
+
+  function chosen() {
+    return data.packages.filter(function (p) { return $('p-' + p.key).checked; });
+  }
+
+  function names(list) {
+    var n = list.map(function (p) { return p.name; });
+    return n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1];
+  }
+
+  function say(text, bad) { $('said').textContent = text; $('said').className = bad ? 'bad' : ''; }
+
+  function update() {
+    var c = chosen(), size = c.reduce(function (n, p) { return n + p.size; }, 0);
+    $('go').disabled = busy || !c.length;
+    $('go').textContent = c.length ? 'Download USB zip (' + mb(size) + ')' : 'Download USB zip';
+    if (!busy) say(c.length ? names(c) : 'Tick at least one.');
+    var s = $('steps'), last = c[c.length - 1];
+    s.textContent = '';
+    ['Extract the zip to the top level of a USB drive (FAT32 or exFAT), not into a folder.',
+      'Park with the car on, wait until the head unit has fully started, and plug the drive in.',
+      c.length === 1 ? 'Answer Yes when NEMESIS asks to install ' + last.name + '.'
+        : 'Answer Yes once. ' + (c.length ? names(c) : 'Everything') + ' install one after the other, with a message for each.',
+      last && last.restarts ? 'The head unit restarts when ' + last.name + ' is done. Take the drive out while it restarts.'
+        : "Take the drive out when NEMESIS says it's done."
+    ].forEach(function (t) { s.appendChild(el('li', t)); });
+  }
+
+  function show() {
+    var want = (new URLSearchParams(location.search).get('p') || '').split(','), list = $('list');
+    var some = data.packages.some(function (p) { return want.indexOf(p.key) >= 0; });
+    list.textContent = '';
+    data.packages.slice().reverse().forEach(function (p) {   // install order has the biggest last: show it first
+      var l = el('label', '', 'pkg'), img = el('img'), d = el('div'), i = el('input');
+      img.src = p.icon ? 'icons/' + p.key + '.png' : 'data:,'; img.alt = '';
+      d.appendChild(el('strong', p.name));
+      d.appendChild(el('small', p.tag.replace(/^v/, '') + (p.beta ? ' (beta)' : '')));
+      d.appendChild(el('p', p.what));
+      var cars = el('p', p.cars, 'cars');
+      if (p.carsLink) {
+        cars.appendChild(document.createTextNode('. '));
+        var a = el('a', 'Check your car');
+        a.href = p.carsLink; a.target = '_blank'; a.rel = 'noopener';
+        cars.appendChild(a);
+      }
+      d.appendChild(cars);
+      i.type = 'checkbox'; i.id = 'p-' + p.key; i.checked = some ? want.indexOf(p.key) >= 0 : true;
+      i.addEventListener('change', update);
+      l.appendChild(img); l.appendChild(d); l.appendChild(i);
+      list.appendChild(l);
+    });
+    update();
+  }
+
+  function get(url) {
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error(url + ': ' + r.status);
+      return r.arrayBuffer();
+    }).then(function (b) { return new Uint8Array(b); });
+  }
+
+  function sha256(bytes) {
+    return crypto.subtle.digest('SHA-256', bytes).then(function (h) {
+      return Array.prototype.map.call(new Uint8Array(h), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    });
+  }
+
+  function fetchPackage(p) {
+    if (cache[p.file]) return Promise.resolve(cache[p.file]);
+    // the hash in the address: a cached copy of an older version is never used
+    return get('packages/' + p.file + '?' + p.sha256.slice(0, 12)).then(function (b) {
+      return sha256(b).then(function (h) {
+        if (h !== p.sha256) throw new Error(p.name + ' did not download completely');
+        cache[p.file] = b;
+        return b;
+      });
+    });
+  }
+
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var c = data ? chosen() : [];
+    if (busy || !c.length) return;
+    busy = true; update(); say('Getting ' + names(c) + '…');
+    Promise.all([get('NEMESIS.sh')].concat(c.map(fetchPackage))).then(function (got) {
+      var blobs = {};
+      c.forEach(function (p, i) { blobs[p.file] = got[i + 1]; });
+      var id = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(8)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      var url = URL.createObjectURL(new Blob(window.Stick.build(c, blobs, got[0], id, data.date), { type: 'application/zip' }));
+      var a = el('a');
+      a.href = url; a.download = 'gen5w-usb-' + c.map(function (p) { return p.key; }).join('-') + '.zip';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      busy = false; update(); say('Downloaded. Now extract it to your USB drive.');
+    }).catch(function (err) {
+      busy = false; update(); say("That didn't work (" + err.message + '). Check your connection and try again.', true);
+    });
+  });
+
+  fetch('data.json', { cache: 'no-cache' }).then(function (r) {
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }).then(function (d) { data = d; show(); }).catch(function () {
+    $('list').textContent = '';
+    $('list').appendChild(el('p', "The list of packages didn't load. Reload the page to try again."));
+  });
+})();

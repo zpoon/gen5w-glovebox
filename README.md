@@ -1,6 +1,8 @@
 # Gen5W starter USB
 
-One USB drive with the community NEMESIS packages for Hyundai, Kia and Genesis **Gen5W** head units. Plug it in and pick what to install.
+One USB drive for Hyundai, Kia and Genesis **Gen5W** head units, with the packages you choose. Plug it in, answer Yes once, and they all install.
+
+## **[Make your USB drive](https://zpoon.github.io/gen5w-starter/)**
 
 | Package | What it does |
 |---|---|
@@ -8,26 +10,28 @@ One USB drive with the community NEMESIS packages for Hyundai, Kia and Genesis *
 | [Kilowatch](https://github.com/zpoon/gen5w-kilowatch) | EV charging dashboard (Ioniq 5, Ioniq 6, EV6) |
 | [Battery Watchdog](https://github.com/zpoon/gen5w-BatteryWatchdog) | Watches the 12V battery and warns before it runs low |
 
-**[Download the starter USB](https://github.com/zpoon/gen5w-starter/releases/latest/download/gen5w-starter-usb.zip)**
-
 ## How to use it
 
-1. **Extract** the zip to the top level of a USB drive (FAT32 or exFAT), so `NEMESIS.data` and the `packages` folder are at the drive's root.
-2. **Plug it in** with the car on and the head unit fully started.
-3. **Pick what to install.** NEMESIS Manager opens its Package Store on the drive's list. Each package shows whether it fits your car. Tick what you want, then install.
+1. **Pick** one, two or all three on the page and download the zip.
+2. **Extract** it to the top level of a USB drive (FAT32 or exFAT), not into a folder.
+3. **Plug it in** while parked, with the car on and the head unit fully started.
+4. **Answer Yes** once. If Evergreen is on the drive it installs last, and the head unit restarts when it's done: take the drive out while it restarts.
 
-Needs NEMESIS 1.16 or newer on the head unit.
+You need [NEMESIS](https://github.com/xwtk/hmg_nemesis) on the head unit first.
 
-## What's on it
+A package that isn't made for your car is skipped, and so is one you already have in this version or a newer one. If something doesn't install, the drive has the reason in `starter-install.log`.
 
-Each project's newest full release, or its newest beta while it has none (marked *beta* on the drive). The stick is rebuilt daily when any project has a new release; [Releases](https://github.com/zpoon/gen5w-starter/releases) lists what each stick holds.
+The page always has each project's newest full release. It checks daily.
 
-**Install options that use a file on the install drive** (for example Evergreen's `EVERGREEN-TRACE`) are read from a drive with only that project's package. Use the project's own USB download for those.
+**Evergreen's option files** (for example `EVERGREEN-NO-EV`) work here too: put the empty file at the top of the drive, next to `NEMESIS.data`.
 
 ## For maintainers
 
-- `packages.json`: the packages on the stick, in order, and which release file holds each one's NEMESIS package. A USB bundle (`type=install`) is unwrapped.
-- `build.py`: picks the releases, downloads them through GitHub's REST API, checks each against its release's `SHA256SUMS` (when it has one) and its NEMESIS id, and writes the stick. Python standard library only: `python3 -I build.py`.
-- `.github/workflows/build.yml`: runs it daily, by hand (*Run workflow*, with *force* to publish anyway), and on pushes to `main`; it publishes a new release only when the set of versions changed.
+- `packages.json`: the packages, in install order, and which release file holds each one.
+- `build.py`: downloads the newest releases, checks them (`SHA256SUMS` when the release has one, and the package id), and writes the page and the ready-made drive with all of them. Python standard library only.
+- `site/`: the page. The zip is put together in the visitor's browser (`stick.js`). `?p=evergreen,kilowatch` ticks just those, for links from each project.
+- `stick/NEMESIS.sh`: runs on the head unit when the drive has more than one package. It uses `nemesis install`, never accepts a compatibility risk and never forces. With one package the drive uses NEMESIS's own install instead.
+- `tests/test.py`: every choice of packages, and the script against a stand-in head unit.
+- **Once:** Settings > Pages > Source: **GitHub Actions**.
 
-To add a package, add its entry to `packages.json`.
+Try it locally: `python3 -I build.py && python3 tests/test.py out && python3 -m http.server -d out/site`

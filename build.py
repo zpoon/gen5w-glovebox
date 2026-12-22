@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Builds the Gen5W starter USB stick: one zip holding several NEMESIS packages and a
-type=list NEMESIS.data, so NEMESIS Manager's Package Store opens its USB tab and the owner
-ticks what to install (NEMESIS 1.16 or newer, with Android running).
+"""Builds the Gen5W starter USB: the web page where people pick packages, and the
+ready-made drive with all of them.
 
 For each project in packages.json it takes the newest full release, or the newest beta while
 the project has none, downloads that release's NEMESIS package zip through GitHub's REST API,
 checks it against the release's SHA256SUMS when there is one and checks the zip's own
 NEMESIS.data id, then writes:
 
-  out/gen5w-starter-usb.zip   the stick (extract to the root of a FAT32 or exFAT USB drive)
+  out/site/                   the page (site/ here, plus data.json, packages/, icons/), for GitHub Pages
+  out/gen5w-starter-usb.zip   the drive with every package (extract to the root of a USB drive)
   out/versions.txt            one line per package: name, version, source release
   out/notes.md                the release notes
 
+site/stick.js writes the same drive in the browser for any choice of packages; stick_files()
+here must stay the same as its stickFiles() (tests/test.py compares them).
 Python standard library only. GITHUB_TOKEN is used when set (higher rate limit).
 Usage: python3 -I build.py [--out DIR] [--check-only]
 """
@@ -22,7 +24,7 @@ import io
 import json
 import os
 import re
-import sys
+import shutil
 import urllib.request
 import zipfile
 
@@ -93,34 +95,63 @@ def descriptor(data):
     return kv
 
 
-def ini_value(s):
-    """a descriptor value: one line, no quotes or control characters"""
-    s = re.sub(r"[\x00-\x1f\"]", "", s).strip()
-    return s
+def read_member(data, name):
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        try:
+            return z.read(name)
+        except KeyError:
+            return None
+
+
+def stick_files(pkgs, stick_id, date):
+    """the drive's own files (name -> text) for these packages, in install order"""
+    paths = ["packages/" + p["file"] for p in pkgs]
+    out = {}
+    if len(pkgs) == 1:   # NEMESIS's own install, with its own prompts and progress
+        out["NEMESIS.data"] = f"[nemesis]\nversion=1.0\ntype=install\npath={paths[0]}\n"
+    else:
+        # the comment names the packages: Evergreen looks for its file name here before it reads option files
+        out["NEMESIS.data"] = ("[nemesis]\nversion=1.0\ntype=execute\npath=NEMESIS.sh\n# installs: "
+                               + ", ".join(paths) + "\n")
+        out["STICK"] = f"stick {stick_id}\n" + "".join(
+            "|".join(["package", p["file"], p["id"], p["name"], p["version"], p["build"]]) + "\n" for p in pkgs)
+    last = pkgs[-1]
+    r = [f"Gen5W starter USB ({date})", "",
+         "1. Extract this zip to the top level of a USB drive (FAT32 or exFAT), so NEMESIS.data",
+         "   and the packages folder are at the drive's root.",
+         "2. Park, with the car on and the head unit fully started, then plug the drive in.",
+         "3. Answer Yes. " + ("NEMESIS installs " + last["name"] + "." if len(pkgs) == 1 else
+                              "Everything on the drive is installed, one after the other.")]
+    if last["restarts"]:
+        r += [f"4. The head unit restarts when {last['name']} is done. Take the drive out while it restarts."]
+    r += ["", "Leave the drive in until it's done. You need NEMESIS on the head unit already.", "", "On the drive:"]
+    r += [f"  {p['name']} {p['tag']}: https://github.com/{p['repo']}/releases/tag/{p['tag']}" for p in pkgs]
+    out["README.txt"] = "\n".join(r) + "\n"
+    return out
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=os.path.join(HERE, "out"))
-    ap.add_argument("--check-only", action="store_true", help="pick and check the releases, write versions.txt, download nothing")
+    ap.add_argument("--check-only", action="store_true", help="pick the releases and write versions.txt, download nothing")
     a = ap.parse_args()
-    cfg = json.load(open(os.path.join(HERE, "packages.json"), encoding="utf-8"))
+    with open(os.path.join(HERE, "packages.json"), encoding="utf-8") as f:
+        cfg = json.load(f)["packages"]
+    if any(p["restarts"] for p in cfg[:-1]):
+        raise SystemExit("packages.json: a package that restarts the head unit has to be last")
     os.makedirs(a.out, exist_ok=True)
 
-    rows, files, versions = [], [], []
-    for p in cfg["packages"]:
+    pkgs, blobs, versions = [], {}, []
+    for p in cfg:
         rel, beta = pick(p["repo"])
         ast = asset(rel, p["asset"], p["repo"])
         tag = rel["tag_name"]
         versions.append(f"{p['name']}\t{tag}\thttps://github.com/{p['repo']}/releases/tag/{tag}")
-        published = (rel.get("published_at") or rel["created_at"])[:10]
-        rows.append((p, tag, beta, published))
         if a.check_only:
             continue
         data = get(ast["url"], "application/octet-stream")
         want = sums(rel).get(ast["name"])
-        got = hashlib.sha256(data).hexdigest()
-        if want and want != got:
+        if want and want != hashlib.sha256(data).hexdigest():
             raise SystemExit(f"{p['repo']} {tag}: {ast['name']} doesn't match the release's SHA256SUMS")
         try:
             d = descriptor(data)
@@ -128,68 +159,77 @@ def main():
                 inner = d["path"]
                 if inner.startswith("/") or ".." in inner:
                     raise ValueError("bad path in the bundle: " + inner)
-                with zipfile.ZipFile(io.BytesIO(data)) as z:
-                    data = z.read(inner)
+                data = read_member(data, inner)
+                if data is None:
+                    raise ValueError("the bundle has no " + inner)
                 d = descriptor(data)
-        except (zipfile.BadZipFile, ValueError, KeyError) as e:
+        except (zipfile.BadZipFile, ValueError) as e:
             raise SystemExit(f"{p['repo']} {tag}: {ast['name']}: {e}")
         if d.get("id") != p["id"]:
             raise SystemExit(f"{p['repo']} {tag}: {ast['name']} has id {d.get('id')!r}, expected {p['id']!r}")
-        files.append(("packages/" + p["file"], data))
+        version = d.get("package-version", "")
+        if not re.fullmatch(r"[0-9]+(\.[0-9]+)*", version):
+            raise SystemExit(f"{p['repo']} {tag}: package-version {version!r} isn't a dotted number")
+        build = (read_member(data, "BUILD") or b"").decode("utf-8", "replace").strip().splitlines()
+        build = build[0].strip() if build else ""
+        if "|" in build:
+            raise SystemExit(f"{p['repo']} {tag}: BUILD has a |")
+        icon = read_member(data, d.get("favicon", "favicon.png"))
+        pkgs.append({k: p[k] for k in ("key", "repo", "file", "id", "name", "what", "cars", "restarts")}
+                    | {"carsLink": p.get("carsLink", ""), "tag": tag, "beta": beta, "version": version, "build": build,
+                       "published": (rel.get("published_at") or rel["created_at"])[:10],
+                       "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "icon": icon is not None})
+        blobs[p["key"]] = (data, icon)
         print(f"{p['name']:<18} {tag:<16} {ast['name']} ({len(data) // 1024} KiB){'  checked against SHA256SUMS' if want else ''}")
 
     with open(os.path.join(a.out, "versions.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(versions) + "\n")
     if a.check_only:
-        print(open(os.path.join(a.out, "versions.txt")).read(), end="")
+        print("\n".join(versions))
         return
 
-    # the stick's own descriptor: NEMESIS Manager's Package Store, USB tab (type=list). The Store
-    # reads [package.N] path/name/short-desc/published (StoreList.parseList) and shows each
-    # package's version, compatibility and details from the zip itself.
-    lines = ["[nemesis]", "version=1.1", "type=list", ""]
-    for i, (p, tag, beta, published) in enumerate(rows):
-        name = p["name"] + (" (beta)" if beta else "")
-        lines += [f"[package.{i}]", f"path=packages/{p['file']}", f"name={ini_value(name)}",
-                  f"short-desc={ini_value(p['short-desc'])}", f"published={published}", ""]
+    # the page
+    site = os.path.join(a.out, "site")
+    shutil.rmtree(site, ignore_errors=True)
+    shutil.copytree(os.path.join(HERE, "site"), site)
+    shutil.copy(os.path.join(HERE, "stick", "NEMESIS.sh"), site)
+    for sub in ("packages", "icons"):
+        os.makedirs(os.path.join(site, sub))
+    for p in pkgs:
+        data, icon = blobs[p["key"]]
+        with open(os.path.join(site, "packages", p["file"]), "wb") as f:
+            f.write(data)
+        if icon:
+            with open(os.path.join(site, "icons", p["key"] + ".png"), "wb") as f:
+                f.write(icon)
     today = datetime.date.today().isoformat()
-    readme = ["Gen5W starter USB (" + today + ")", "",
-              "1. Extract this zip to the top level of a USB drive (FAT32 or exFAT), so NEMESIS.data",
-              "   and the packages folder are at the drive's root.",
-              "2. With the car on and the head unit fully started, plug the drive in.",
-              "3. NEMESIS Manager opens its Package Store on the drive's list: tick what you want,",
-              "   then install. Needs NEMESIS 1.16 or newer.", "",
-              "On the drive:"]
-    for p, tag, beta, _ in rows:
-        readme.append(f"  {p['name']} {tag}{' (beta)' if beta else ''}: https://github.com/{p['repo']}/releases/tag/{tag}")
-    readme += ["", "Install options that use a file on the install drive (for example Evergreen's",
-               "EVERGREEN-TRACE) are read from a drive with only that project's package: use the",
-               "project's own USB download for those.", ""]
+    with open(os.path.join(site, "data.json"), "w", encoding="utf-8") as f:
+        json.dump({"date": today, "packages": pkgs}, f, indent=1)
 
-    stick = os.path.join(a.out, STICK)
-    with zipfile.ZipFile(stick, "w", zipfile.ZIP_DEFLATED) as z:
-        def add(name, data):
+    # the ready-made drive with all of them
+    stick_id = hashlib.sha256("".join(p["sha256"] for p in pkgs).encode()).hexdigest()[:16]
+    files = {k: v.encode() for k, v in stick_files(pkgs, stick_id, today).items()}
+    with open(os.path.join(HERE, "stick", "NEMESIS.sh"), "rb") as f:
+        files["NEMESIS.sh"] = f.read()
+    for p in pkgs:
+        files["packages/" + p["file"]] = blobs[p["key"]][0]
+    with zipfile.ZipFile(os.path.join(a.out, STICK), "w") as z:
+        for name, data in files.items():
             zi = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))   # fixed time: same inputs, same zip
-            zi.compress_type = zipfile.ZIP_STORED if name.endswith(".zip") else zipfile.ZIP_DEFLATED
+            zi.compress_type = zipfile.ZIP_STORED
             zi.external_attr = 0o644 << 16
             z.writestr(zi, data)
-        add("NEMESIS.data", "\n".join(lines))
-        add("README.txt", "\n".join(readme))
-        for name, data in files:
-            add(name, data)
 
-    notes = ["One USB drive with these NEMESIS packages. Extract it to the root of a FAT32 or exFAT "
-             "USB drive and plug it in with the head unit started: NEMESIS Manager's Package Store "
-             "opens on the drive's list, where you tick what to install (NEMESIS 1.16 or newer).", "",
-             "| Package | Version |", "|---|---|"]
-    for p, tag, beta, _ in rows:
-        notes.append(f"| {p['name']} | [{tag}](https://github.com/{p['repo']}/releases/tag/{tag}){' (beta)' if beta else ''} |")
-    notes += ["", "Each project's newest full release, or its newest beta while it has none. "
-              "Install options that need a file on the install drive: use that project's own USB download."]
+    page = os.environ.get("PAGE_URL", "https://zpoon.github.io/gen5w-starter/")
+    notes = [f"**Want only one or two of these?** Pick them at {page}", "",
+             "This zip has all three. Extract it to the top level of a FAT32 or exFAT USB drive, plug it in while "
+             "parked with the head unit started, and answer Yes: everything is installed, and the head unit "
+             "restarts at the end.", "", "| Package | Version |", "|---|---|"]
+    notes += [f"| {p['name']} | [{p['tag']}](https://github.com/{p['repo']}/releases/tag/{p['tag']}){' (beta)' if p['beta'] else ''} |"
+              for p in pkgs]
     with open(os.path.join(a.out, "notes.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(notes) + "\n")
-    print(f"wrote {stick} ({os.path.getsize(stick) // 1024} KiB)")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
