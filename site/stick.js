@@ -3,6 +3,27 @@
 (function (root) {
   'use strict';
 
+  function restart(p) { return p.restarts ? 'self' : p.needsRestart ? 'needs' : 'no'; }
+
+  function notice(pkgs) {
+    var r = ["Each package on this drive is its author's own, unchanged, under its own licence.",
+      'The licence texts are in this folder.', ''];
+    pkgs.forEach(function (p) {
+      r.push(p.name + ' ' + p.tag + ' (' + p.file + ')', '  ' + p.copyright,
+        '  Licence: ' + p.licence.map(function (x) { return x + '.txt'; }).join(', '),
+        '  Source code: https://github.com/' + p.repo + '/tree/' + p.tag);
+      if (p.author) r.push('  A copy of the source code: https://github.com/zpoon/gen5w-glovebox/releases');
+      r.push('');
+    });
+    return r.join('\n');
+  }
+
+  function licences(pkgs) {
+    var all = {};
+    pkgs.forEach(function (p) { p.licence.forEach(function (x) { all[x] = 1; }); });
+    return Object.keys(all).sort();
+  }
+
   function stickFiles(pkgs, stickId, date) {
     var paths = pkgs.map(function (p) { return 'packages/' + p.file; });
     var out = {};
@@ -12,7 +33,7 @@
       // the comment names the packages: Evergreen looks for its file name here before it reads option files
       out['NEMESIS.data'] = '[nemesis]\nversion=1.0\ntype=execute\npath=NEMESIS.sh\n# installs: ' + paths.join(', ') + '\n';
       out.STICK = 'stick ' + stickId + '\n' + pkgs.map(function (p) {
-        return ['package', p.file, p.id, p.name, p.version, p.build].join('|') + '\n';
+        return ['package', p.file, p.id, p.name, p.version, restart(p), p.build].join('|') + '\n';
       }).join('');
     }
     var last = pkgs[pkgs.length - 1];
@@ -22,12 +43,17 @@
       '2. Park, with the car on and the head unit fully started, then plug the drive in.',
       '3. Answer Yes. ' + (pkgs.length === 1 ? 'NEMESIS installs ' + last.name + '.'
         : 'Everything on the drive is installed, one after the other.')];
-    if (last.restarts) r.push('4. The head unit restarts when ' + last.name + ' is done. Take the drive out while it restarts.');
+    if (last.restarts) r.push('4. The head unit restarts at the end. Take the drive out while it restarts.');
+    else if (pkgs.some(function (p) { return p.needsRestart; })) {
+      r.push("4. Restart the head unit when it's done: choose Restart Now if NEMESIS asks. Then take the drive out.");
+    }
     r.push('', "Leave the drive in until it's done. You need NEMESIS on the head unit already.", '', 'On the drive:');
     pkgs.forEach(function (p) {
-      r.push('  ' + p.name + ' ' + p.tag + ': https://github.com/' + p.repo + '/releases/tag/' + p.tag);
+      r.push('  ' + p.name + ' ' + p.tag + ': https://github.com/' + p.repo + '/releases/tag/' + p.tag
+        + (p.author ? ' (by ' + p.author + ')' : ''));
     });
     out['README.txt'] = r.join('\n') + '\n';
+    out['LICENSES/NOTICE.txt'] = notice(pkgs);
     return out;
   }
 
@@ -74,14 +100,16 @@
     return parts.concat(central, [new Uint8Array(e.buffer)]);
   }
 
-  // pkgs in install order, blobs: file name -> Uint8Array, script: NEMESIS.sh's bytes
-  function build(pkgs, blobs, script, stickId, date, when) {
+  // pkgs in install order, blobs: file name -> Uint8Array, script: NEMESIS.sh's bytes,
+  // texts: licence name -> Uint8Array (those of licences(pkgs))
+  function build(pkgs, blobs, script, texts, stickId, date, when) {
     var enc = new TextEncoder(), text = stickFiles(pkgs, stickId, date);
     var files = Object.keys(text).map(function (n) { return [n, enc.encode(text[n])]; });
     if (pkgs.length > 1) files.push(['NEMESIS.sh', script]);
+    licences(pkgs).forEach(function (x) { files.push(['LICENSES/' + x + '.txt', texts[x]]); });
     pkgs.forEach(function (p) { files.push(['packages/' + p.file, blobs[p.file]]); });
     return zip(files, when);
   }
 
-  root.Stick = { stickFiles: stickFiles, zip: zip, build: build };
+  root.Stick = { stickFiles: stickFiles, licences: licences, zip: zip, build: build };
 })(typeof module === 'object' && module.exports ? module.exports : window);

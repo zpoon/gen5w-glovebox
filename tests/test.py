@@ -42,13 +42,21 @@ for z in made:
     want = {k: v.encode() for k, v in build.stick_files(c, f"id{n}", data["date"]).items()}
     if len(c) > 1:
         want["NEMESIS.sh"] = open(os.path.join(HERE, "stick", "NEMESIS.sh"), "rb").read()
+    for x in {x for p in c for x in p["licence"]}:
+        want[f"LICENSES/{x}.txt"] = open(os.path.join(HERE, "licenses", x + ".txt"), "rb").read()
     for p in c:
         want["packages/" + p["file"]] = open(os.path.join(site, "packages", p["file"]), "rb").read()
     check(ok and got == want and b"\r" not in want.get("NEMESIS.sh", b""), z + ": the page's drive is build.py's")
     if pk["evergreen"] in c:
         check(b"wireless.carplay.aa.zip" in got["NEMESIS.data"], z + ": NEMESIS.data names Evergreen's file (its option files work)")
 
-# 2. the script against a stand-in: `nemesis` answers from files, `am` keeps the toasts
+with zipfile.ZipFile(os.path.join(out, build.STICK)) as f:
+    names = f.namelist()
+check(all(("packages/" + p["file"] in names) == (not p["author"]) for p in pk.values()), "the ready-made drive has only the owner's packages")
+check(all(p["tag"] and p["sha256"] and p["licence"] and p["copyright"] for p in pk.values()), "every package has a version, sha256, licence and copyright line")
+
+# 2. the script against a stand-in: `nemesis` answers from files, `am` keeps the toasts. With a file
+#    "queue" it is NEMESIS 1.17: jobs run one per `queue list`, and a restart waits for the last
 FAKE = r'''#!/bin/sh
 S=$GS_DATA/fake
 case "$1" in
@@ -64,11 +72,36 @@ install)
     f=${z##*/}; id=${f%.zip}
     echo "$*" >> "$S/calls"
     [ -f "$S/rc.$id" ] && exit "$(cat "$S/rc.$id")"
-    while IFS='|' read -r k file i n v b; do
+    while IFS='|' read -r k file i n v r b; do
         [ "$file" = "$f" ] || continue
         echo "$v" > "$S/have.$id"; mkdir -p "$GS_DATA/apps/$i"; [ -n "$b" ] && echo "$b" > "$GS_DATA/apps/$i/BUILD"
     done < STICK
     [ "$id" = wireless.carplay.aa ] && kill -9 $PPID   # Evergreen restarts the head unit
+    exit 0 ;;
+queue)
+    [ -f "$S/queue" ] || exit 1   # before 1.17: no such command
+    case "$2" in
+    add)
+        [ "$PWD" = / ] || { echo "started from the drive" >> "$S/calls"; exit 1; }
+        [ -f "$3" ] || exit 1
+        [ -f "$S/addrc" ] && { echo "not enough free space"; exit "$(cat "$S/addrc")"; }
+        s=$(($(cat "$S/seq" 2>/dev/null || echo 0) + 1)); echo $s > "$S/seq"
+        f=${3##*/}; echo "$s ${f%.zip} queued 0" >> "$S/jobs"; echo "queue packages/$f" >> "$S/calls"
+        echo "queued $s ${f%.zip}" ;;
+    list)
+        [ -f "$S/jobs" ] || exit 0
+        ran=0; : > "$S/jobs.new"; echo "7 failed install other.one rc=5 unclean=0"
+        while read -r s id st rc; do
+            if [ $st = queued ] && [ $ran = 0 ]; then
+                ran=1; rc=$(cat "$S/rc.$id" 2>/dev/null || echo 0)
+                [ $rc = 0 ] && { echo 9 > "$S/have.$id"; case $id in eqengine|wireless.carplay.aa) : > "$S/asked" ;; esac; echo "$s done" >> "$S/order"; continue; }
+                st=failed
+            fi
+            echo "$s $id $st $rc" >> "$S/jobs.new"; echo "$s $st install $id rc=$rc unclean=0"
+        done < "$S/jobs"
+        mv "$S/jobs.new" "$S/jobs"
+        [ -f "$S/asked" ] && { echo "reboot requested"; grep -q queued "$S/jobs" || { rm "$S/asked"; echo "restart" >> "$S/order"; }; } ;;
+    esac
     exit 0 ;;
 ui) echo "$3" > "$S/error" ;;
 esac
@@ -105,7 +138,7 @@ class Unit:
             if os.path.exists(os.path.join(self.fake, f)):
                 os.remove(os.path.join(self.fake, f))
         env = {"GS_PATH": self.bin + ":/usr/bin:/bin", "GS_LIB": "", "GS_NEMESIS": os.path.join(self.bin, "nemesis"),
-               "GS_DATA": self.data, "PATH": "/usr/bin:/bin"}
+               "GS_DATA": self.data, "GS_SLEEP": "0", "GS_WAIT": "30", "PATH": "/usr/bin:/bin"}
         r = subprocess.run([self.shell, "NEMESIS.sh"], cwd=self.usb, env=env, capture_output=True, text=True, timeout=60)
         self.said = r.stdout + r.stderr
         return r.returncode
@@ -178,6 +211,31 @@ for shell in [s for s in ("sh", "mksh") if shutil.which(s)]:
     u = Unit(shell, "watchdog-kilowatch")
     os.remove(os.path.join(u.usb, "packages", K))
     t(u.run() == 1 and u.calls() == [W] and "extract the zip again" in u.said, "a file missing from the drive is reported", u)
+
+    P, Q = "bluetooth.pan.zip", "eqengine.zip"
+    FIVE = "watchdog-kilowatch-pan-eq-evergreen"
+    u = Unit(shell, FIVE)
+    u.run()
+    t(u.calls() == [W, K, P, Q, E], "before NEMESIS 1.17: all five in order, Evergreen last", u)
+    u = Unit(shell, "kilowatch-eq")
+    t(u.run() == 0 and u.calls() == [K, Q] and "Restart the head unit" in u.read("toasts"), "EQ Engine without Evergreen, before 1.17: asks for a restart", u)
+
+    u = Unit(shell, FIVE)
+    u.set("queue", "")
+    t(u.run() == 0 and u.calls() == [W, K, P, Q, E] and u.read("order").splitlines() == ["1 done", "2 done", "3 done", "4 done", "5 done", "restart"],
+      "NEMESIS 1.17: all five queued, one restart after the last", u)
+    t("Restart the head unit" not in u.read("toasts"), "NEMESIS 1.17 asks for the restart itself", u)
+    t(u.said.count(": installed") == 5, "all five logged as installed", u)
+    u = Unit(shell, FIVE)
+    u.set("queue", "")
+    u.set("rc.kilowatch", "23")
+    u.set("rc.eqengine", "22")
+    t(u.run() == 1 and u.said.count(": installed") == 3 and "Kilowatch was not installed: another" in u.read("toasts")
+      and "Kilowatch EQ Engine" in u.read("error"), "NEMESIS 1.17: failed ones are named, the others install", u)
+    u = Unit(shell, "watchdog-kilowatch")
+    u.set("queue", "")
+    u.set("addrc", "6")
+    t(u.run() == 1 and "free space" in u.read("toasts"), "NEMESIS 1.17: no room for the packages", u)
 
 print("all passed" if not fails else f"{fails} FAILED")
 sys.exit(1 if fails else 0)

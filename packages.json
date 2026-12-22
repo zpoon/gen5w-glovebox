@@ -1,5 +1,5 @@
 {
-  "_comment": "The packages offered, in install order (one that restarts the head unit goes last). asset: a regex for the release file with the NEMESIS package (a package zip, or a USB bundle with type=install, which is unwrapped; not an HMG-API mod build). file: its name on the drive; Evergreen's must stay wireless.carplay.aa.zip (its option files are only read from a drive whose NEMESIS.data names it). Betas are used only while a project has no full release.",
+  "_comment": "The packages offered, in install order (one that restarts the head unit goes last). asset: a regex for the release file with the NEMESIS package (a package zip, or a USB bundle with type=install, which is unwrapped; not an HMG-API mod build). file: its name on the drive; Evergreen's must stay wireless.carplay.aa.zip (its option files are only read from a drive whose NEMESIS.data names it). licence: files in licenses/, all put on the drive. A package from someone else has author, copyright, tag, version-pinned download and sha256: check a new version (contents, licence, hooks that restart) before changing them. restarts: it restarts the head unit itself (last). needsRestart: it only works after a restart. Betas are used only while a project has no full release.",
   "packages": [
     {
       "key": "watchdog",
@@ -10,7 +10,11 @@
       "name": "Battery Watchdog",
       "what": "Watches the 12V battery and warns you on screen before it runs low.",
       "cars": "Gen5W cars on recent firmware",
-      "restarts": false
+      "restarts": false,
+      "licence": [
+        "MIT-Battery-Watchdog"
+      ],
+      "copyright": "Copyright (c) 2026 Nicholas Torkos. MIT."
     },
     {
       "key": "kilowatch",
@@ -21,7 +25,55 @@
       "name": "Kilowatch",
       "what": "An EV charging dashboard: live charging, limits and schedules, history and costs.",
       "cars": "Ioniq 5, Ioniq 6 and EV6 only",
-      "restarts": false
+      "restarts": false,
+      "licence": [
+        "AGPL-3.0"
+      ],
+      "copyright": "Copyright Nick Torkos and contributors. AGPL-3.0. The car picture in it is under its own licence (app/assets/NOTICE.md in the project)."
+    },
+    {
+      "key": "pan",
+      "author": "Isaac Wisdom",
+      "copyright": "Copyright Isaac Wisdom. GPL-3.0-or-later.",
+      "repo": "isaacwisdom/bluetooth-pan-nemesis",
+      "tag": "3.0.0",
+      "download": "bluetooth.pan-3.0.0.zip",
+      "sha256": "d500eb11783b81af28a4911698e123972ec91e09ef670c15d7771c7d4d1cd63a",
+      "published": "2026-11-11",
+      "file": "bluetooth.pan.zip",
+      "id": "bluetooth.pan",
+      "name": "Bluetooth PAN",
+      "what": "Gives the head unit internet through your phone's Bluetooth tethering. Pair the phone and turn its tethering on first.",
+      "cars": "Made for the 2023 Ioniq 5 (US). Not tested on other cars, or together with Evergreen",
+      "restarts": false,
+      "licence": [
+        "GPL-3.0"
+      ]
+    },
+    {
+      "key": "eq",
+      "author": "Alex Kozler",
+      "copyright": "Copyright (C) 2026 Alex Kozler and contributors. AGPL-3.0-or-later. Parts from the Android Open Source Project, Apache-2.0.",
+      "repo": "alexkozler/Gen5W-EQ-Engine",
+      "tag": "v0.8.8",
+      "download": "eqengine-0.8.8.zip",
+      "sha256": "046eb2a7b60fd183ebc60f13f9b6b41183751710a6e443389a5c2ab38b2f35cf",
+      "published": "2026-12-19",
+      "file": "eqengine.zip",
+      "id": "eqengine",
+      "name": "EQ Engine",
+      "what": "An equalizer and better sound for CarPlay, Android Auto and Bluetooth.",
+      "cars": "Not tested together with Evergreen. Tested on a few cars",
+      "carsLink": "https://github.com/alexkozler/Gen5W-EQ-Engine#verified-vehicles",
+      "warn": "It runs inside the car's audio system, so make its rescue drive first, on a second USB drive.",
+      "warnLink": "https://github.com/alexkozler/Gen5W-EQ-Engine/releases/download/v0.8.8/eqengine-rescue-stick-0.8.8.zip",
+      "warnText": "Download the rescue drive",
+      "restarts": false,
+      "needsRestart": true,
+      "licence": [
+        "AGPL-3.0",
+        "Apache-2.0"
+      ]
     },
     {
       "key": "evergreen",
@@ -33,7 +85,11 @@
       "what": "Wireless CarPlay and Android Auto, with turn-by-turn on the cluster and HUD.",
       "cars": "Supported cars and firmware vary",
       "carsLink": "https://zpoon.github.io/gen5w-Evergreen/",
-      "restarts": true
+      "restarts": true,
+      "licence": [
+        "GPL-3.0"
+      ],
+      "copyright": "By Nick Torkos and contributors, from HMG Leafia Plus by VysseCodes. GPL-3.0. The project's NOTICE.md lists the other people's work in it."
     }
   ]
 }

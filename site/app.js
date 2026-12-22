@@ -31,40 +31,62 @@
     $('go').disabled = busy || !c.length;
     $('go').textContent = c.length ? 'Download USB zip (' + mb(size) + ')' : 'Download USB zip';
     if (!busy) say(c.length ? names(c) : 'Tick at least one.');
-    var s = $('steps'), last = c[c.length - 1];
+    var s = $('steps'), last = c[c.length - 1], needs = c.some(function (p) { return p.needsRestart; });
     s.textContent = '';
     ['Extract the zip to the top level of a USB drive (FAT32 or exFAT), not into a folder.',
       'Park with the car on, wait until the head unit has fully started, and plug the drive in.',
       c.length === 1 ? 'Answer Yes when NEMESIS asks to install ' + last.name + '.'
-        : 'Answer Yes once. ' + (c.length ? names(c) : 'Everything') + ' install one after the other, with a message for each.',
-      last && last.restarts ? 'The head unit restarts when ' + last.name + ' is done. Take the drive out while it restarts.'
+        : 'Answer Yes once. ' + (c.length ? names(c) : 'Everything') + ' install one after the other.',
+      last && last.restarts ? 'Leave the drive in and stay parked. The head unit restarts at the end: take the drive out then.'
+        : needs ? "Stay parked, and restart the head unit when it's done (choose Restart Now if NEMESIS asks). Then take the drive out."
         : "Take the drive out when NEMESIS says it's done."
     ].forEach(function (t) { s.appendChild(el('li', t)); });
+  }
+
+  function link(text, href) {
+    var a = el('a', text);
+    a.href = href; a.target = '_blank'; a.rel = 'noopener';
+    return a;
+  }
+
+  function card(p, on) {
+    var l = el('label', '', 'pkg'), img = el('img'), d = el('div'), i = el('input');
+    if (p.icon) img.src = 'icons/' + p.key + '.png'; else img = el('span', p.name.charAt(0), 'letter');
+    if (p.icon) img.alt = '';
+    d.appendChild(el('strong', p.name));
+    d.appendChild(el('small', p.tag.replace(/^v/, '') + (p.beta ? ' (beta)' : '')));
+    d.appendChild(el('p', p.what));
+    var cars = el('p', p.cars + '.', 'cars');
+    if (p.carsLink) { cars.appendChild(document.createTextNode(' ')); cars.appendChild(link(p.author ? 'See which' : 'Check your car', p.carsLink)); }
+    d.appendChild(cars);
+    if (p.warn) {
+      var w = el('p', p.warn + ' ', 'warn');
+      w.appendChild(link(p.warnText, p.warnLink));
+      d.appendChild(w);
+    }
+    if (p.author) {
+      var by = el('p', 'By ' + p.author + ' · ', 'cars');
+      by.appendChild(link(p.licence[0], 'licenses/' + p.licence[0] + '.txt'));
+      by.appendChild(document.createTextNode(' · '));
+      by.appendChild(link('Project and source', 'https://github.com/' + p.repo));
+      d.appendChild(by);
+    }
+    i.type = 'checkbox'; i.id = 'p-' + p.key; i.checked = on;
+    i.addEventListener('change', update);
+    l.appendChild(img); l.appendChild(d); l.appendChild(i);
+    return l;
   }
 
   function show() {
     var want = (new URLSearchParams(location.search).get('p') || '').split(','), list = $('list');
     var some = data.packages.some(function (p) { return want.indexOf(p.key) >= 0; });
     list.textContent = '';
-    data.packages.slice().reverse().forEach(function (p) {   // install order has the biggest last: show it first
-      var l = el('label', '', 'pkg'), img = el('img'), d = el('div'), i = el('input');
-      img.src = p.icon ? 'icons/' + p.key + '.png' : 'data:,'; img.alt = '';
-      d.appendChild(el('strong', p.name));
-      d.appendChild(el('small', p.tag.replace(/^v/, '') + (p.beta ? ' (beta)' : '')));
-      d.appendChild(el('p', p.what));
-      var cars = el('p', p.cars, 'cars');
-      if (p.carsLink) {
-        cars.appendChild(document.createTextNode('. '));
-        var a = el('a', 'Check your car');
-        a.href = p.carsLink; a.target = '_blank'; a.rel = 'noopener';
-        cars.appendChild(a);
-      }
-      d.appendChild(cars);
-      i.type = 'checkbox'; i.id = 'p-' + p.key; i.checked = some ? want.indexOf(p.key) >= 0 : true;
-      i.addEventListener('change', update);
-      l.appendChild(img); l.appendChild(d); l.appendChild(i);
-      list.appendChild(l);
+    $('others').textContent = '';
+    // install order has the biggest last: show it first
+    data.packages.slice().reverse().forEach(function (p) {
+      (p.author ? $('others') : list).appendChild(card(p, some ? want.indexOf(p.key) >= 0 : !p.author));
     });
+    $('community').hidden = !data.packages.some(function (p) { return p.author; });
     update();
   }
 
@@ -98,11 +120,13 @@
     var c = data ? chosen() : [];
     if (busy || !c.length) return;
     busy = true; update(); say('Getting ' + names(c) + '…');
-    Promise.all([get('NEMESIS.sh')].concat(c.map(fetchPackage))).then(function (got) {
-      var blobs = {};
+    var lic = window.Stick.licences(c);
+    Promise.all([get('NEMESIS.sh')].concat(c.map(fetchPackage), lic.map(function (x) { return get('licenses/' + x + '.txt'); }))).then(function (got) {
+      var blobs = {}, texts = {};
       c.forEach(function (p, i) { blobs[p.file] = got[i + 1]; });
+      lic.forEach(function (x, i) { texts[x] = got[1 + c.length + i]; });
       var id = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(8)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
-      var url = URL.createObjectURL(new Blob(window.Stick.build(c, blobs, got[0], id, data.date), { type: 'application/zip' }));
+      var url = URL.createObjectURL(new Blob(window.Stick.build(c, blobs, got[0], texts, id, data.date), { type: 'application/zip' }));
       var a = el('a');
       a.href = url; a.download = 'gen5w-glovebox-' + c.map(function (p) { return p.key; }).join('-') + '.zip';
       document.body.appendChild(a); a.click(); a.remove();

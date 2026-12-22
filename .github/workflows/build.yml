@@ -1,7 +1,8 @@
 name: Build the Glovebox
 
 # Daily, by hand, and on changes here: takes each project's newest full release (or newest
-# beta while it has none) and builds the page (GitHub Pages) and the drive with all of them.
+# beta while it has none) and builds the page (GitHub Pages) and the drive with Evergreen, Kilowatch and
+# Battery Watchdog. Other people's packages stay at the version in packages.json.
 # Published only when that set changed, on a push to main, or by hand with "force".
 # Needs Settings > Pages > Source: GitHub Actions.
 on:
@@ -38,8 +39,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          python3 -I build.py --out out
-          ( cd out && sha256sum gen5w-glovebox-usb.zip versions.txt > SHA256SUMS )
+          python3 -I build.py --out out --sources
+          ( cd out && sha256sum gen5w-glovebox-usb.zip versions.txt > SHA256SUMS && cd sources && sha256sum * >> ../SHA256SUMS )
 
       - name: Test
         run: |
@@ -72,7 +73,7 @@ jobs:
           while gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; do tag="usb-$day-$n"; n=$((n + 1)); done
           gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Gen5W Glovebox ($day)" --notes-file out/notes.md \
-            out/gen5w-glovebox-usb.zip out/versions.txt out/SHA256SUMS
+            out/gen5w-glovebox-usb.zip out/versions.txt out/SHA256SUMS out/sources/*
 
       - name: Page files
         if: steps.changed.outputs.page == 'true'
