@@ -35,3 +35,7 @@ The page always has each project's newest full release. It checks daily.
 - **Once:** Settings > Pages > Source: **GitHub Actions**.
 
 Try it locally: `python3 -I build.py && python3 tests/test.py out && python3 -m http.server -d out/site`
+
+## Licence
+
+[AGPL-3.0](LICENSE). The three packages keep their own licences: see each project.
