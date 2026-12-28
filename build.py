@@ -288,6 +288,18 @@ def main():
     site = os.path.join(a.out, "site")
     shutil.rmtree(site, ignore_errors=True)
     shutil.copytree(os.path.join(HERE, "site"), site)
+    # each file's hash in its address: a browser never runs an older saved script with a newer page
+    index = os.path.join(site, "index.html")
+    with open(index, encoding="utf-8") as f:
+        html = f.read()
+    for name in ("style.css", "stick.js", "app.js"):
+        with open(os.path.join(site, name), "rb") as f:
+            v = hashlib.sha256(f.read()).hexdigest()[:12]
+        if html.count(f'="{name}"') != 1:
+            raise SystemExit(f"site/index.html: expected one link to {name}")
+        html = html.replace(f'="{name}"', f'="{name}?{v}"')
+    with open(index, "w", encoding="utf-8") as f:
+        f.write(html)
     shutil.copy(os.path.join(HERE, "stick", "NEMESIS.sh"), site)
     shutil.copytree(os.path.join(HERE, "licenses"), os.path.join(site, "licenses"))
     for sub in ("packages", "icons"):
