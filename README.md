@@ -19,7 +19,13 @@ One USB drive for your Hyundai, Kia or Genesis **Gen5W** head unit, with the pac
 
 EQ Engine runs inside the car's audio system: make [its rescue drive](https://github.com/alexkozler/Gen5W-EQ-Engine#readme) first. It works together with Evergreen (used together on an Ioniq 5 for two weeks). Bluetooth PAN hasn't been tested with Evergreen yet.
 
-## How to use it
+## NEMESIS or HMG-API
+
+The page makes the drive for either: pick which one your head unit has. **Kilowatch and Battery Watchdog** come for both, in the same version. The others are only made for NEMESIS.
+
+For [HMG-API](https://github.com/Open-HMG/HMG-API) (1.1.0 or newer), extract the zip to the drive the same way, plug it in, open the HMG-API app and tap **Check USB updates**. Tap each mod to install it, then **Apply changes**. If you have the NEMESIS version of one, uninstall that first.
+
+## How to use it (NEMESIS)
 
 1. **Pick** what you want on the page and download the zip.
 2. **Extract** it to the top level of a USB drive (FAT32 or exFAT), not into a folder.
@@ -37,9 +43,10 @@ The page always has the newest full release of Evergreen, Kilowatch and Battery 
 ## For maintainers
 
 - `packages.json`: the packages, in install order, and which release file holds each one. Someone else's package has a fixed version (`tag`, `download`, `sha256`), its author and its licence. Before moving to a new version, read its changes, licence and install scripts.
+- `hmgapi` in `packages.json`: the HMG-API mod in the same release. The build stops if it's missing, not signed, or another version than the release.
 - `licenses/`: the licence texts. They go on the drive, in `LICENSES`, with a notice that says whose each package is and where its source is.
 - `build.py`: downloads the newest releases, checks them (`SHA256SUMS` when the release has one, and the package id), and writes the page and the ready-made drive with Evergreen, Kilowatch and Battery Watchdog. With `--sources` it also keeps the source code of the community packages, which goes on each release here. Python standard library only.
-- `site/`: the page. The zip is put together in the visitor's browser (`stick.js`). `?p=evergreen,kilowatch` ticks just those, for links from each project.
+- `site/`: the page. The zip is put together in the visitor's browser (`stick.js`). `?p=evergreen,kilowatch` ticks just those, for links from each project; `&for=hmgapi` picks HMG-API.
 - `stick/NEMESIS.sh`: runs on the head unit when the drive has more than one package. On NEMESIS 1.17 and later it hands them all to NEMESIS's install queue, so a restart waits for the last one; before that it uses `nemesis install` for each. It never accepts a compatibility risk and never forces. With one package the drive uses NEMESIS's own install instead.
 - `tests/test.py`: every choice of packages, and the script against a stand-in head unit.
 - **Once:** Settings > Pages > Source: **GitHub Actions**.

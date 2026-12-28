@@ -1,15 +1,15 @@
 // The drive's files for a choice of packages, and a zip of them. The text files must stay the
-// same as build.py's stick_files() (tests/test.py compares them). No libraries.
+// same as build.py's stick_files() and hmgapi_files() (tests/test.py compares them). No libraries.
 (function (root) {
   'use strict';
 
   function restart(p) { return p.restarts ? 'self' : p.needsRestart ? 'needs' : 'no'; }
 
-  function notice(pkgs) {
+  function notice(pkgs, file) {
     var r = ["Each package on this drive is its author's own, unchanged, under its own licence.",
       'The licence texts are in this folder.', ''];
     pkgs.forEach(function (p) {
-      r.push(p.name + ' ' + p.tag + ' (' + p.file + ')', '  ' + p.copyright,
+      r.push(p.name + ' ' + p.tag + ' (' + file(p) + ')', '  ' + p.copyright,
         '  Licence: ' + p.licence.map(function (x) { return x + '.txt'; }).join(', '),
         '  Source code: https://github.com/' + p.repo + '/tree/' + p.tag);
       if (p.author) r.push('  A copy of the source code: https://github.com/zpoon/gen5w-glovebox/releases');
@@ -53,8 +53,31 @@
         + (p.author ? ' (by ' + p.author + ')' : ''));
     });
     out['README.txt'] = r.join('\n') + '\n';
-    out['LICENSES/NOTICE.txt'] = notice(pkgs);
+    out['LICENSES/NOTICE.txt'] = notice(pkgs, function (p) { return p.file; });
     return out;
+  }
+
+  // the newest HMG-API any of them needs
+  function needs(pkgs) {
+    return pkgs.map(function (p) { return p.hmgapi.needs; }).sort(function (a, b) {
+      a = a.split('.').map(Number); b = b.split('.').map(Number);
+      for (var i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) - (b[i] || 0);
+      return 0;
+    }).pop();
+  }
+
+  // the same for a drive for HMG-API: its app installs the mods in HMGAPI/updates
+  function hmgapiFiles(pkgs, date) {
+    var r = ['Gen5W Glovebox for HMG-API (' + date + ')', '',
+      '1. Extract this zip to the top level of a USB drive (FAT32 or exFAT), so the HMGAPI folder',
+      "   is at the drive's root.",
+      '2. Park, with the car on and the head unit fully started, then plug the drive in.',
+      '3. Open the HMG-API app and tap Check USB updates.',
+      '4. Tap ' + pkgs.map(function (p) { return p.name; }).join(' and ') + ' to install, then go back and tap Apply changes.',
+      '', 'You need HMG-API ' + needs(pkgs) + ' or newer on the head unit already.',
+      'Have the NEMESIS version of one of these? Uninstall it in NEMESIS Manager first.', '', 'On the drive:'];
+    pkgs.forEach(function (p) { r.push('  ' + p.name + ' ' + p.tag + ': https://github.com/' + p.repo + '/releases/tag/' + p.tag); });
+    return { 'README.txt': r.join('\n') + '\n', 'LICENSES/NOTICE.txt': notice(pkgs, function (p) { return p.hmgapi.file; }) };
   }
 
   var table = null;
@@ -111,5 +134,14 @@
     return zip(files, when);
   }
 
-  root.Stick = { stickFiles: stickFiles, licences: licences, zip: zip, build: build };
+  // the drive for HMG-API; blobs: the mods' file names -> Uint8Array
+  function buildHmgapi(pkgs, blobs, texts, date, when) {
+    var enc = new TextEncoder(), text = hmgapiFiles(pkgs, date);
+    var files = Object.keys(text).map(function (n) { return [n, enc.encode(text[n])]; });
+    licences(pkgs).forEach(function (x) { files.push(['LICENSES/' + x + '.txt', texts[x]]); });
+    pkgs.forEach(function (p) { files.push(['HMGAPI/updates/' + p.hmgapi.file, blobs[p.hmgapi.file]]); });
+    return zip(files, when);
+  }
+
+  root.Stick = { stickFiles: stickFiles, licences: licences, zip: zip, build: build, hmgapiFiles: hmgapiFiles, buildHmgapi: buildHmgapi, needs: needs };
 })(typeof module === 'object' && module.exports ? module.exports : window);

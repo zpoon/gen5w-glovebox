@@ -31,7 +31,7 @@ def check(ok, what):
 # 1. the page's zips: whole, and the same text as build.py writes
 tmp = tempfile.mkdtemp()
 subprocess.run(["node", os.path.join(HERE, "tests", "zip.js"), site, tmp], check=True)
-made = sorted(os.listdir(tmp))
+made = sorted(f for f in os.listdir(tmp) if f.endswith(".zip"))
 check(len(made) == 2 ** len(pk) - 1, f"{len(made)} choices of packages")
 for z in made:
     c = [pk[k] for k in z[:-4].split("-")]
@@ -49,6 +49,25 @@ for z in made:
     check(ok and got == want and b"\r" not in want.get("NEMESIS.sh", b""), z + ": the page's drive is build.py's")
     if pk["evergreen"] in c:
         check(b"wireless.carplay.aa.zip" in got["NEMESIS.data"], z + ": NEMESIS.data names Evergreen's file (its option files work)")
+
+# the drives for HMG-API: only its mods, where its app looks, in the same version as the NEMESIS package
+mods = [p for p in data["packages"] if p["hmgapi"]]
+made = sorted(os.listdir(os.path.join(tmp, "hmgapi")))
+check([p["key"] for p in mods] == ["watchdog", "kilowatch"] and len(made) == 3, f"{len(made)} choices for HMG-API")
+for z in made:
+    c = [pk[k] for k in z[:-4].split("-")]
+    with zipfile.ZipFile(os.path.join(tmp, "hmgapi", z)) as f:
+        ok = f.testzip() is None
+        got = {n: f.read(n) for n in f.namelist()}
+    want = {k: v.encode() for k, v in build.hmgapi_files(c, data["date"]).items()}
+    for x in {x for p in c for x in p["licence"]}:
+        want[f"LICENSES/{x}.txt"] = open(os.path.join(HERE, "licenses", x + ".txt"), "rb").read()
+    for p in c:
+        want["HMGAPI/updates/" + p["hmgapi"]["file"]] = open(os.path.join(site, "packages", p["hmgapi"]["file"]), "rb").read()
+    check(ok and got == want and "NEMESIS.data" not in got, "HMG-API " + z + ": the page's drive is build.py's, and nothing for NEMESIS")
+    for p in c:
+        check(build.hmgapi_mod(got["HMGAPI/updates/" + p["hmgapi"]["file"]], p["hmgapi"]["file"].rsplit("-" + p["tag"][1:], 1)[0], p["tag"]) == p["hmgapi"]["needs"],
+              f"HMG-API {z}: {p['name']} {p['tag']}, a signed mod")
 
 with zipfile.ZipFile(os.path.join(out, build.STICK)) as f:
     names = f.namelist()
