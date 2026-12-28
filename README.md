@@ -55,4 +55,4 @@ Try it locally: `python3 -I build.py && python3 tests/test.py out && python3 -m 
 
 ## Licence
 
-[AGPL-3.0](LICENSE). The packages keep their own licences: see each project, and `LICENSES` on the drive.
+Glovebox is made by Nicholas Torkos ([zpoon](https://github.com/zpoon)). [AGPL-3.0](LICENSE). The packages keep their own licences: see each project, and `LICENSES` on the drive.
