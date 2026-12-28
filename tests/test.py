@@ -2,6 +2,7 @@
 """Checks the page's zips for every choice of packages, and runs the drive's script against a
 stand-in head unit (sh, and mksh as on the car when it's installed).
 Usage: python3 tests/test.py <build.py's out dir>"""
+import hashlib
 import json
 import os
 import shutil
@@ -49,6 +50,11 @@ for z in made:
     check(ok and got == want and b"\r" not in want.get("NEMESIS.sh", b""), z + ": the page's drive is build.py's")
     if pk["evergreen"] in c:
         check(b"wireless.carplay.aa.zip" in got["NEMESIS.data"], z + ": NEMESIS.data names Evergreen's file (its option files work)")
+
+# the page asks for its scripts and style by their hash
+page = open(os.path.join(site, "index.html"), encoding="utf-8").read()
+for name in ("style.css", "stick.js", "app.js"):
+    check(f'="{name}?{hashlib.sha256(open(os.path.join(site, name), "rb").read()).hexdigest()[:12]}"' in page, name + ": its hash is in its address")
 
 # the drives for HMG-API: only its mods, where its app looks, in the same version as the NEMESIS package
 mods = [p for p in data["packages"] if p["hmgapi"]]
