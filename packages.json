@@ -37,7 +37,7 @@
       "licence": [
         "AGPL-3.0"
       ],
-      "copyright": "Copyright Nick Torkos and contributors. AGPL-3.0. The car picture in it is under its own licence (app/assets/NOTICE.md in the project)."
+      "copyright": "Copyright Nicholas Torkos and contributors. AGPL-3.0. The car picture in it is under its own licence (app/assets/NOTICE.md in the project)."
     },
     {
       "key": "pan",
@@ -97,7 +97,7 @@
       "licence": [
         "GPL-3.0"
       ],
-      "copyright": "By Nick Torkos and contributors, from HMG Leafia Plus by VysseCodes. GPL-3.0. The project's NOTICE.md lists the other people's work in it."
+      "copyright": "By Nicholas Torkos and contributors, from HMG Leafia Plus by VysseCodes. GPL-3.0. The project's NOTICE.md lists the other people's work in it."
     }
   ]
 }
