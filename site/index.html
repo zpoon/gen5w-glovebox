@@ -15,6 +15,14 @@
   </header>
 
   <form id="form">
+    <fieldset id="system" hidden>
+      <legend>What does your head unit have?</legend>
+      <div class="switch">
+        <label><input type="radio" name="for" id="for-nemesis" checked><span>NEMESIS</span></label>
+        <label><input type="radio" name="for" id="for-hmgapi"><span>HMG-API</span></label>
+      </div>
+      <p class="note" data-for="hmgapi" hidden>Same versions, as HMG-API mods. The other packages are only made for NEMESIS.</p>
+    </fieldset>
     <fieldset>
       <legend>What do you want to install?</legend>
       <div id="list"><p class="note">Loading the latest versions…</p></div>
@@ -33,22 +41,26 @@
   <section>
     <h2>How to install</h2>
     <ol id="steps"></ol>
-    <p class="note">You need <a href="https://github.com/xwtk/hmg_nemesis">NEMESIS</a> on the head unit first. The head unit has to be Gen5W, which only comes with built-in navigation.</p>
+    <p class="note"><span data-for="nemesis">You need <a href="https://github.com/xwtk/hmg_nemesis">NEMESIS</a> on the head unit first.</span><span data-for="hmgapi" hidden>You need <a href="https://github.com/Open-HMG/HMG-API">HMG-API</a> <span id="needs"></span> or newer on the head unit first.</span> The head unit has to be Gen5W, which only comes with built-in navigation.</p>
   </section>
 
   <section>
     <h2>Good to know</h2>
     <ul>
-      <li>A package that isn't made for your car is skipped, and so is one you already have in this version or a newer one.</li>
-      <li>Come back for a new drive to update. Your settings and history are kept, except that Bluetooth PAN forgets its saved phone.</li>
+      <li data-for="hmgapi" hidden><strong>Have the NEMESIS version already?</strong> Don't run both. Uninstall it in NEMESIS Manager first. To keep your Kilowatch history, make a backup before that (Settings > Backup) and restore it after.</li>
+      <li data-for="hmgapi" hidden>HMG-API shows a warning before it installs Kilowatch, because Kilowatch isn't on its list of trusted authors yet. The mod here is the one from <a href="https://github.com/zpoon/gen5w-kilowatch/releases">Kilowatch's own releases</a>, unchanged.</li>
+      <li data-for="hmgapi" hidden>A mod that isn't made for your car says so and isn't installed.</li>
+      <li data-for="nemesis">A package that isn't made for your car is skipped, and so is one you already have in this version or a newer one.</li>
+      <li>Come back for a new drive to update. Your settings and history are kept<span data-for="nemesis">, except that Bluetooth PAN forgets its saved phone</span>.</li>
       <li>Your choice stays in your browser: the zip is put together on your computer or phone.</li>
-      <li>To remove something, open NEMESIS Manager, then My Packages.</li>
+      <li data-for="nemesis">To remove something, open NEMESIS Manager, then My Packages.</li>
+      <li data-for="hmgapi" hidden>To remove something, open the HMG-API app, tap Remove under it, then Apply changes.</li>
     </ul>
   </section>
 
   <footer>
     <a href="https://github.com/zpoon/gen5w-glovebox">Source on GitHub</a>
-    <a href="https://github.com/zpoon/gen5w-glovebox/releases/latest/download/gen5w-glovebox-usb.zip">Evergreen, Kilowatch and Battery Watchdog as one zip</a>
+    <a data-for="nemesis" href="https://github.com/zpoon/gen5w-glovebox/releases/latest/download/gen5w-glovebox-usb.zip">Evergreen, Kilowatch and Battery Watchdog as one zip</a>
     <a href="https://ko-fi.com/zpoon">Support on Ko-fi</a>
   </footer>
 </main>

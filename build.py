@@ -15,8 +15,12 @@ NEMESIS.data id, then writes:
   out/versions.txt            one line per package: name, version, source release
   out/notes.md                the release notes
 
-site/stick.js writes the same drive in the browser for any choice of packages; stick_files()
-here must stay the same as its stickFiles() (tests/test.py compares them).
+A package with "hmgapi" also has its HMG-API mod taken from the same release, for the page's drive
+for HMG-API.
+
+site/stick.js writes the same drives in the browser for any choice of packages; stick_files()
+and hmgapi_files() here must stay the same as its stickFiles() and hmgapiFiles() (tests/test.py
+compares them).
 Python standard library only. GITHUB_TOKEN is used when set (higher rate limit).
 Usage: python3 -I build.py [--out DIR] [--check-only] [--sources]
 """
@@ -107,16 +111,33 @@ def read_member(data, name):
             return None
 
 
+def hmgapi_mod(data, want_id, tag):
+    """checks a signed HMG-API mod zip: the id, and the same version as the release; returns the HMG-API version it needs"""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        names = z.namelist()
+        if "mod.json" not in names or "META-HMGAPI/signature" not in names:
+            raise ValueError("not a signed HMG-API mod")
+        mod = json.loads(z.read("mod.json").decode("utf-8"))
+    if mod.get("id") != want_id:
+        raise ValueError(f"the mod has id {mod.get('id')!r}, expected {want_id!r}")
+    if mod.get("version") != tag.removeprefix("v"):
+        raise ValueError(f"the mod is version {mod.get('version')!r}, the release {tag}")
+    needs = re.fullmatch(r">=\s*([0-9]+(?:\.[0-9]+)*)", mod.get("hmgapi", ""))
+    if not needs:
+        raise ValueError(f"needs HMG-API {mod.get('hmgapi')!r}: not a version this can show")
+    return needs.group(1)
+
+
 def restart(p):
     return "self" if p["restarts"] else "needs" if p["needsRestart"] else "no"
 
 
-def notice(pkgs):
+def notice(pkgs, name=lambda p: p["file"]):
     """LICENSES/NOTICE.txt: whose each package is, its licence and its source code"""
     r = ["Each package on this drive is its author's own, unchanged, under its own licence.",
          "The licence texts are in this folder.", ""]
     for p in pkgs:
-        r += [f"{p['name']} {p['tag']} ({p['file']})", "  " + p["copyright"],
+        r += [f"{p['name']} {p['tag']} ({name(p)})", "  " + p["copyright"],
               "  Licence: " + ", ".join(x + ".txt" for x in p["licence"]),
               f"  Source code: https://github.com/{p['repo']}/tree/{p['tag']}"]
         if p["author"]:
@@ -156,6 +177,21 @@ def stick_files(pkgs, stick_id, date):
     return out
 
 
+def hmgapi_files(pkgs, date):
+    """the same for a drive for HMG-API: its app installs the mods in HMGAPI/updates"""
+    needs = max((p["hmgapi"]["needs"] for p in pkgs), key=lambda v: [int(x) for x in v.split(".")])
+    r = [f"Gen5W Glovebox for HMG-API ({date})", "",
+         "1. Extract this zip to the top level of a USB drive (FAT32 or exFAT), so the HMGAPI folder",
+         "   is at the drive's root.",
+         "2. Park, with the car on and the head unit fully started, then plug the drive in.",
+         "3. Open the HMG-API app and tap Check USB updates.",
+         "4. Tap " + " and ".join(p["name"] for p in pkgs) + " to install, then go back and tap Apply changes.",
+         "", f"You need HMG-API {needs} or newer on the head unit already.",
+         "Have the NEMESIS version of one of these? Uninstall it in NEMESIS Manager first.", "", "On the drive:"]
+    r += [f"  {p['name']} {p['tag']}: https://github.com/{p['repo']}/releases/tag/{p['tag']}" for p in pkgs]
+    return {"README.txt": "\n".join(r) + "\n", "LICENSES/NOTICE.txt": notice(pkgs, lambda p: p["hmgapi"]["file"])}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=os.path.join(HERE, "out"))
@@ -169,7 +205,7 @@ def main():
         raise SystemExit("packages.json: a package that restarts the head unit has to be last")
     os.makedirs(a.out, exist_ok=True)
 
-    pkgs, blobs, versions = [], {}, []
+    pkgs, blobs, mods, versions = [], {}, {}, []
     for p in cfg:
         other = "tag" in p
         if other:
@@ -209,12 +245,26 @@ def main():
         if "|" in build:
             raise SystemExit(f"{p['repo']} {tag}: BUILD has a |")
         icon = read_member(data, d.get("favicon", "favicon.png"))
+        mod = None
+        if "hmgapi" in p:   # from the same release, so both drives have the same version
+            ma = asset(rel, p["hmgapi"]["asset"], p["repo"])
+            md = get(ma["url"], "application/octet-stream")
+            mwant = sums(rel).get(ma["name"])
+            if mwant and mwant != hashlib.sha256(md).hexdigest():
+                raise SystemExit(f"{p['repo']} {tag}: {ma['name']} doesn't match its SHA256")
+            try:
+                needs = hmgapi_mod(md, p["hmgapi"]["id"], tag)
+            except (zipfile.BadZipFile, ValueError) as e:
+                raise SystemExit(f"{p['repo']} {tag}: {ma['name']}: {e}")
+            mod = {"file": ma["name"], "needs": needs, "size": len(md), "sha256": hashlib.sha256(md).hexdigest()}
+            mods[ma["name"]] = md
         pkgs.append({k: p[k] for k in ("key", "repo", "file", "id", "name", "what", "cars", "restarts")}
                     | {"carsLink": p.get("carsLink", ""), "tag": tag, "beta": beta, "version": version, "build": build,
                        "published": published, "licence": p["licence"], "needsRestart": p.get("needsRestart", False),
                        "author": p.get("author", ""), "copyright": p["copyright"],
                        "warn": p.get("warn", ""), "warnLink": p.get("warnLink", ""), "warnText": p.get("warnText", ""),
-                       "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "icon": icon is not None})
+                       "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "icon": icon is not None,
+                       "hmgapi": mod})
         blobs[p["key"]] = (data, icon)
         print(f"{p['name']:<18} {tag:<16} {name} ({len(data) // 1024} KiB){'  checked' if want else ''}")
         if other and a.sources:   # so its source stays available with our copy, whatever happens to its repo
@@ -249,6 +299,9 @@ def main():
         if icon:
             with open(os.path.join(site, "icons", p["key"] + ".png"), "wb") as f:
                 f.write(icon)
+    for name, md in mods.items():
+        with open(os.path.join(site, "packages", name), "wb") as f:
+            f.write(md)
     today = datetime.date.today().isoformat()
     with open(os.path.join(site, "data.json"), "w", encoding="utf-8") as f:
         json.dump({"date": today, "packages": pkgs}, f, indent=1)

@@ -1,11 +1,15 @@
 {
-  "_comment": "The packages offered, in install order (one that restarts the head unit goes last). asset: a regex for the release file with the NEMESIS package (a package zip, or a USB bundle with type=install, which is unwrapped; not an HMG-API mod build). file: its name on the drive; Evergreen's must stay wireless.carplay.aa.zip (its option files are only read from a drive whose NEMESIS.data names it). licence: files in licenses/, all put on the drive. A package from someone else has author, copyright, tag, version-pinned download and sha256: check a new version (contents, licence, hooks that restart) before changing them. restarts: it restarts the head unit itself (last). needsRestart: it only works after a restart. Betas are used only while a project has no full release.",
+  "_comment": "The packages offered, in install order (one that restarts the head unit goes last). asset: a regex for the release file with the NEMESIS package (a package zip, or a USB bundle with type=install, which is unwrapped; not an HMG-API mod build). file: its name on the drive; Evergreen's must stay wireless.carplay.aa.zip (its option files are only read from a drive whose NEMESIS.data names it). licence: files in licenses/, all put on the drive. A package from someone else has author, copyright, tag, version-pinned download and sha256: check a new version (contents, licence, hooks that restart) before changing them. restarts: it restarts the head unit itself (last). needsRestart: it only works after a restart. Betas are used only while a project has no full release. hmgapi: the same release's HMG-API mod, for the drive for HMG-API: a regex for its file and the mod's id; without it a package is only on the drive for NEMESIS.",
   "packages": [
     {
       "key": "watchdog",
       "repo": "zpoon/gen5w-BatteryWatchdog",
       "asset": "^battery\\.watchdog\\.zip$",
       "file": "battery.watchdog.zip",
+      "hmgapi": {
+        "asset": "^battery-watchdog-[0-9.]+(-beta\\.[0-9]+)?\\.zip$",
+        "id": "battery-watchdog"
+      },
       "id": "battery.watchdog",
       "name": "Battery Watchdog",
       "what": "Watches the 12V battery and warns you on screen before it runs low.",
@@ -21,6 +25,10 @@
       "repo": "zpoon/gen5w-kilowatch",
       "asset": "^kilowatch\\.zip$",
       "file": "kilowatch.zip",
+      "hmgapi": {
+        "asset": "^kilowatch-[0-9.]+(-beta\\.[0-9]+)?\\.zip$",
+        "id": "kilowatch"
+      },
       "id": "kilowatch",
       "name": "Kilowatch",
       "what": "An EV charging dashboard: live charging, limits and schedules, history and costs.",
